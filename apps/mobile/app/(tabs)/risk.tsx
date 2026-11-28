@@ -1,21 +1,25 @@
 import { useEffect, useState } from "react";
-import { Alert, Pressable, Text, TextInput, View, StyleSheet } from "react-native";
+import { Pressable, Text, TextInput, View, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { doc, updateDoc } from "firebase/firestore";
 import { C } from "../../src/theme";
-import { call } from "../../src/lib/firebase";
+import { db } from "../../src/lib/firebase";
+import { errMsg } from "../../src/lib/errors";
 import { useAccount } from "../../src/lib/useAccount";
 
 const F = [["maxDailyLossPct", "Batas rugi harian (%)", 0.5, 5], ["maxLot", "Lot maksimum per posisi", 0.01, 5], ["maxPositions", "Posisi terbuka maksimum", 1, 10]] as const;
 
 export default function Risk() {
   const { acc } = useAccount();
-  const [v, setV] = useState<Record<string, string>>({});
+  const [v, setV] = useState<Record<string, string>>({}), [msg, setMsg] = useState(""), [ok, setOk] = useState(false);
   useEffect(() => { if (acc) setV(Object.fromEntries(Object.entries(acc.risk).map(([k, x]) => [k, String(x)]))); }, [acc?.id]);
   if (!acc) return <SafeAreaView style={s.page}><Text style={[s.mu, { padding: 24 }]}>Hubungkan EA dulu di tab Hubungkan.</Text></SafeAreaView>;
   const bad = F.find(([k, , a, b]) => !(Number(v[k]) >= a && Number(v[k]) <= b));
-  const save = () => call("updateRisk", { accountId: acc.id, ...Object.fromEntries(F.map(([k]) => [k, Number(v[k])])) })
-    .then(() => Alert.alert("Tersimpan", "EA memakai batas baru pada sinkronisasi berikutnya (sekitar 10 detik)."))
-    .catch(() => Alert.alert("Gagal menyimpan", "Periksa koneksi lalu coba lagi."));
+  const save = async () => {
+    setMsg(""); setOk(false);
+    try { await updateDoc(doc(db, "accounts", acc.id), { risk: { maxDailyLossPct: Number(v.maxDailyLossPct), maxLot: Number(v.maxLot), maxPositions: Math.round(Number(v.maxPositions)) } }); setOk(true); }
+    catch (e) { setMsg(errMsg(e)); }
+  };
   return (
     <SafeAreaView style={s.page}>
       <View style={{ padding: 16, gap: 10 }}>
@@ -23,9 +27,11 @@ export default function Risk() {
         <Text style={s.mu}>Dijaga langsung oleh EA di terminal Anda. Batas rugi menutup semua posisi dan mengunci EA sampai hari berikutnya.</Text>
         {F.map(([k, label, a, b]) => (
           <View key={k}><Text style={s.mu}>{label} ({a} – {b})</Text>
-            <TextInput style={s.in} keyboardType="decimal-pad" value={v[k] ?? ""} onChangeText={(t) => setV({ ...v, [k]: t.replace(",", ".") })} /></View>
+            <TextInput style={s.in} keyboardType="decimal-pad" value={v[k] ?? ""} onChangeText={(t) => { setOk(false); setV({ ...v, [k]: t.replace(",", ".") }); }} /></View>
         ))}
         {bad && <Text style={{ color: C.er }} accessibilityRole="alert">{bad[1]} harus antara {bad[2]} dan {bad[3]}.</Text>}
+        {!!msg && <Text style={{ color: C.er }} accessibilityRole="alert">{msg}</Text>}
+        {ok && <Text style={{ color: C.ok }}>Tersimpan. EA memakai batas baru dalam sekitar 10 detik.</Text>}
         <Pressable style={[s.btn, bad && { opacity: 0.35 }]} disabled={!!bad} onPress={save}><Text style={s.btnT}>Simpan batas risiko</Text></Pressable>
       </View>
     </SafeAreaView>

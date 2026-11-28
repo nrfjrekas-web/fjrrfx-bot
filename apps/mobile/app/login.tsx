@@ -3,17 +3,20 @@ import { Image, Text, TextInput, View, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../src/lib/firebase";
-import { C, brand } from "../src/theme";
+import { C } from "../src/theme";
+import { authMsg } from "../src/lib/errors";
 import { FadeIn, Float, Glow, PressScale } from "../src/components/anim";
 
-const MSG: Record<string, string> = { "auth/invalid-credential": "Email atau kata sandi salah.", "auth/email-already-in-use": "Email sudah terdaftar. Pilih Masuk.", "auth/weak-password": "Kata sandi minimal 6 karakter.", "auth/invalid-email": "Format email tidak valid." };
 
 export default function Login() {
   const [email, setEmail] = useState(""), [pw, setPw] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const go = async (reg: boolean) => {
-    setErr(""); setBusy(true);
+    setErr("");
+    if (!email.includes("@")) return setErr("Isi email dengan benar.");
+    if (pw.length < 6) return setErr("Kata sandi minimal 6 karakter.");
+    setBusy(true);
     try { await (reg ? createUserWithEmailAndPassword : signInWithEmailAndPassword)(auth, email.trim(), pw); }
-    catch (e: any) { setErr(MSG[e.code] ?? "Tidak bisa masuk. Periksa koneksi lalu coba lagi."); }
+    catch (e: any) { setErr(authMsg(e)); }
     setBusy(false);
   };
   return (

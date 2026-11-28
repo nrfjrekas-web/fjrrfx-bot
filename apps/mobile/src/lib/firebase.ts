@@ -9,9 +9,6 @@ const app = initializeApp({
   projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
   appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
 });
-
-export const auth = initializeAuth(app, {
-  persistence: getReactNativePersistence(AsyncStorage),
-});
-
+export const auth = initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) });
 export const db = getFirestore(app);
+export const FB = { projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID ?? "", apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY ?? "" };

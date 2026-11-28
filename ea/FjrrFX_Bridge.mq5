@@ -1,53 +1,145 @@
 //+------------------------------------------------------------------+
 //| FjrrFX_Bridge.mq5 — remote + pengaman risiko untuk akun MT5 Anda  |
+//| Tanpa server: EA bicara langsung ke Firestore (REST). Gratis.     |
 //| TIDAK membuka posisi sendiri. Tambahkan strategi di Strategy().   |
-//| Aktifkan: Tools > Options > Expert Advisors > Allow WebRequest    |
-//| lalu tambahkan BaseUrl. Uji dulu di akun DEMO.                    |
+//| Allow WebRequest (Tools > Options > Expert Advisors), 3-4 URL:    |
+//|  https://identitytoolkit.googleapis.com                           |
+//|  https://securetoken.googleapis.com                               |
+//|  https://firestore.googleapis.com                                 |
+//|  https://api.telegram.org   (hanya bila memakai Telegram)         |
+//| Uji dulu di akun DEMO.                                            |
 //+------------------------------------------------------------------+
 #property strict
 #include <Trade/Trade.mqh>
-input string BaseUrl     = "https://REGION-PROJECT.cloudfunctions.net"; // URL functions
-input string PairCode    = "";   // kode 8 karakter dari aplikasi (sekali pakai)
-input int    SyncSeconds = 10;  // hemat kuota gratis Firestore
 
+input string ProjectId      = "fjrrfx-bot"; // dari aplikasi, tab Hubungkan
+input string ApiKey         = "";           // dari aplikasi, tab Hubungkan
+input string PairCode       = "";           // kode 8 karakter (sekali pakai)
+input string TelegramToken  = "";           // opsional: push gratis via bot Telegram
+input string TelegramChatId = "";           // opsional
+input int    SyncSeconds    = 10;           // jangan diturunkan (kuota gratis)
+
+struct Ev { string id; string kind; string title; string body; };
 CTrade trade;
-string devId = "", token = "", acks = "", evs = "";
-bool   armed = false, paused = false, riskStop = false;
-datetime pausedUntil = 0;
-double maxLossPct = 2, maxLot = 0.1, dayStart = 0;
-int    maxPos = 3, dayKey = -1, syncN = 0;
+Ev evq[];
+string devId = "", refreshTok = "", idTok = "", ownerUid = "", handled = "";
+datetime tokExp = 0, pausedUntil = 0;
+bool armed = false, paused = false, riskStop = false;
+bool nOpen = true, nClose = true, nDaily = true, nRisk = true, nSys = true;
+double maxLossPct = 2, maxLot = 0.1, dayStart = 0, peak = 0;
+int maxPos = 3, dayKey = -1, syncN = 0, failN = 0;
 
+//--- util -----------------------------------------------------------
+string DB()            { return "https://firestore.googleapis.com/v1/projects/" + ProjectId + "/databases/(default)/documents"; }
+string Nm(string path) { return "projects/" + ProjectId + "/databases/(default)/documents/" + path; }
+string JH()            { return "Content-Type: application/json\r\nAuthorization: Bearer " + idTok + "\r\n"; }
+string Sg(double v)    { return (v > 0 ? "+" : "") + DoubleToString(v, 2); }
+string SV(string v)    { return "{\"stringValue\":\"" + v + "\"}"; }
+string DV(double v, int d = 2) { return "{\"doubleValue\":" + DoubleToString(v, d) + "}"; }
+string IV(long v)      { return "{\"integerValue\":\"" + IntegerToString(v) + "\"}"; }
 int TodayKey() { MqlDateTime t; TimeToStruct(TimeCurrent(), t); return t.year * 1000 + t.day_of_year; }
 
-bool Post(string path, string body, string auth, string &out)
+int Http(string method, string url, string headers, string body, string &out)
 {
    char data[], res[]; string rh;
-   int n = StringToCharArray(body, data, 0, WHOLE_ARRAY, CP_UTF8); ArrayResize(data, n - 1);
-   string h = "Content-Type: application/json\r\n";
-   if(auth != "") h += "Authorization: Bearer " + auth + "\r\n";
-   int code = WebRequest("POST", BaseUrl + path, h, 5000, data, res, rh);
-   if(code != 200) { PrintFormat("HTTP %d err %d (cek whitelist WebRequest)", code, GetLastError()); return false; }
-   out = CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8); return true;
+   if(body != "") { int n = StringToCharArray(body, data, 0, WHOLE_ARRAY, CP_UTF8); ArrayResize(data, n - 1); }
+   int c = WebRequest(method, url, headers, 8000, data, res, rh);
+   out = (ArraySize(res) > 0) ? CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8) : "";
+   if(c == -1) PrintFormat("WebRequest gagal (err %d). Cek whitelist URL: %s", GetLastError(), url);
+   return c;
 }
 
+string ReadVal(string j, int p)   // p = indeks ':'
+{
+   int n = StringLen(j); p++;
+   while(p < n && (StringGetCharacter(j, p) == ' ' || StringGetCharacter(j, p) == '\n' || StringGetCharacter(j, p) == '\r')) p++;
+   if(p >= n) return "";
+   if(StringGetCharacter(j, p) == '"') { p++; int e = StringFind(j, "\"", p); return e < 0 ? "" : StringSubstr(j, p, e - p); }
+   int e = p;
+   while(e < n) { ushort c = StringGetCharacter(j, e); if(c == ',' || c == '}' || c == ']' || c == ' ' || c == '\n' || c == '\r') break; e++; }
+   return StringSubstr(j, p, e - p);
+}
+string JStr(string j, string k, int from = 0)   // {"k": "nilai"}
+{
+   int p = StringFind(j, "\"" + k + "\"", from); if(p < 0) return "";
+   p = StringFind(j, ":", p + StringLen(k) + 2); if(p < 0) return "";
+   return ReadVal(j, p);
+}
+string FVal(string j, string k, int from = 0)   // {"k": {"xxxValue": nilai}}
+{
+   int p = StringFind(j, "\"" + k + "\"", from); if(p < 0) return "";
+   int q = StringFind(j, "Value\"", p); if(q < 0) return "";
+   q = StringFind(j, ":", q); if(q < 0) return "";
+   return ReadVal(j, q);
+}
+
+//--- konfigurasi & token --------------------------------------------
+void SaveCfg()
+{
+   int f = FileOpen("fjrrfx.cfg", FILE_WRITE | FILE_TXT | FILE_ANSI);
+   if(f != INVALID_HANDLE) { FileWriteString(f, devId + "|" + refreshTok); FileClose(f); }
+}
 void LoadCfg()
 {
-   int f = FileOpen("fjrrfx.cfg", FILE_READ | FILE_TXT | FILE_ANSI);
-   if(f == INVALID_HANDLE) return;
+   int f = FileOpen("fjrrfx.cfg", FILE_READ | FILE_TXT | FILE_ANSI); if(f == INVALID_HANDLE) return;
    string s = FileReadString(f), p[]; FileClose(f);
-   if(StringSplit(s, '|', p) == 2) { devId = p[0]; token = p[1]; }
+   if(StringSplit(s, '|', p) == 2) { devId = p[0]; refreshTok = p[1]; }
 }
-
-void Pair()
+bool SignUp()
 {
-   string out, body = StringFormat("{\"code\":\"%s\",\"login\":%I64d,\"server\":\"%s\"}", PairCode, AccountInfoInteger(ACCOUNT_LOGIN), AccountInfoString(ACCOUNT_SERVER));
-   if(!Post("/eaPair", body, "", out)) { Print("Pairing gagal. Kode salah/kedaluwarsa?"); return; }
-   string p[]; if(StringSplit(out, '|', p) != 3 || p[0] != "OK") { Print("Pairing ditolak: ", out); return; }
-   int f = FileOpen("fjrrfx.cfg", FILE_WRITE | FILE_TXT | FILE_ANSI);
-   if(f != INVALID_HANDLE) { FileWriteString(f, p[1] + "|" + p[2]); FileClose(f); }
-   devId = p[1]; token = p[2]; Print("Terhubung ke aplikasi. Kosongkan input PairCode.");
+   string out;
+   int c = Http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + ApiKey, "Content-Type: application/json\r\n", "{\"returnSecureToken\":true}", out);
+   if(c != 200) { Print("Daftar perangkat gagal (HTTP ", c, "). Pastikan Anonymous diaktifkan di Firebase Auth. ", out); return false; }
+   idTok = JStr(out, "idToken"); refreshTok = JStr(out, "refreshToken"); devId = JStr(out, "localId");
+   tokExp = TimeLocal() + (int)StringToInteger(JStr(out, "expiresIn")) - 120;
+   return devId != "";
+}
+bool EnsureToken()
+{
+   if(idTok != "" && TimeLocal() < tokExp) return true;
+   if(refreshTok == "") return false;
+   string out;
+   int c = Http("POST", "https://securetoken.googleapis.com/v1/token?key=" + ApiKey, "Content-Type: application/x-www-form-urlencoded\r\n", "grant_type=refresh_token&refresh_token=" + refreshTok, out);
+   if(c != 200) { Print("Refresh token gagal (HTTP ", c, ")"); return false; }
+   idTok = JStr(out, "id_token"); string r = JStr(out, "refresh_token"); if(r != "") refreshTok = r;
+   tokExp = TimeLocal() + (int)StringToInteger(JStr(out, "expires_in")) - 120;
+   return idTok != "";
+}
+int Commit(string writes, string &out) { return Http("POST", DB() + ":commit", JH(), "{\"writes\":[" + writes + "]}", out); }
+
+//--- notifikasi -------------------------------------------------------
+void Push(string id, string kind, string title, string body)
+{
+   int n = ArraySize(evq); if(n >= 30) return;
+   ArrayResize(evq, n + 1); evq[n].id = id; evq[n].kind = kind; evq[n].title = title; evq[n].body = body;
+}
+void Telegram(string text)
+{
+   if(TelegramToken == "" || TelegramChatId == "") return;
+   StringReplace(text, "\n", "\\n"); string out;
+   Http("POST", "https://api.telegram.org/bot" + TelegramToken + "/sendMessage", "Content-Type: application/json\r\n", "{\"chat_id\":\"" + TelegramChatId + "\",\"text\":\"" + text + "\"}", out);
+}
+void FlushEvents()
+{
+   int sent = 0;
+   while(ArraySize(evq) > 0 && sent < 5)
+   {
+      Ev e = evq[0];
+      bool on = (e.kind == "open" && nOpen) || (e.kind == "close" && nClose) || (e.kind == "daily" && nDaily) || (e.kind == "risk" && nRisk) || (e.kind == "system" && nSys);
+      if(on)
+      {
+         string out;
+         string w = "{\"update\":{\"name\":\"" + Nm("notifications/" + devId + "_" + e.id) + "\",\"fields\":{\"ownerUid\":" + SV(ownerUid) + ",\"accountId\":" + SV(devId) + ",\"kind\":" + SV(e.kind) + ",\"title\":" + SV(e.title) + ",\"body\":" + SV(e.body) + "}},\"updateTransforms\":[{\"fieldPath\":\"createdAt\",\"setToServerValue\":\"REQUEST_TIME\"}],\"currentDocument\":{\"exists\":false}}";
+         int c = Commit(w, out);
+         if(c == -1 || c == 401 || c == 429 || c >= 500) break;       // coba lagi nanti
+         if(c == 200 || c == 403) Telegram(e.title + "\n" + e.body);  // duplikat (400/409) dibuang
+      }
+      for(int i = 1; i < ArraySize(evq); i++) evq[i - 1] = evq[i];
+      ArrayResize(evq, ArraySize(evq) - 1); sent++;
+   }
 }
 
+//--- risiko & hari ----------------------------------------------------
 void DailySummary()
 {
    datetime end = StringToTime(TimeToString(TimeCurrent(), TIME_DATE)), from = end - 86400;
@@ -60,54 +152,28 @@ void DailySummary()
       if(e != DEAL_ENTRY_OUT && e != DEAL_ENTRY_OUT_BY) continue;
       pl += HistoryDealGetDouble(t, DEAL_PROFIT) + HistoryDealGetDouble(t, DEAL_SWAP) + HistoryDealGetDouble(t, DEAL_COMMISSION); n++;
    }
-   if(evs != "") evs += ",";
-   evs += StringFormat("{\"id\":\"daily%d\",\"k\":\"daily\",\"pl\":%.2f,\"n\":%d}", dayKey, pl, n);
+   Push("daily" + IntegerToString(dayKey), "daily", "Ringkasan harian: " + Sg(pl), IntegerToString(n) + " posisi ditutup kemarin.");
 }
-
-void OnTradeTransaction(const MqlTradeTransaction &t, const MqlTradeRequest &rq, const MqlTradeResult &rs)
-{
-   if(t.type != TRADE_TRANSACTION_DEAL_ADD || StringLen(evs) > 6000) return;
-   ulong d = t.deal; if(!HistoryDealSelect(d)) return;
-   long e = HistoryDealGetInteger(d, DEAL_ENTRY), ty = HistoryDealGetInteger(d, DEAL_TYPE);
-   if(ty != DEAL_TYPE_BUY && ty != DEAL_TYPE_SELL) return;
-   string sym = HistoryDealGetString(d, DEAL_SYMBOL);
-   double v = HistoryDealGetDouble(d, DEAL_VOLUME), px = HistoryDealGetDouble(d, DEAL_PRICE);
-   if(e == DEAL_ENTRY_IN)
-   {
-      if(evs != "") evs += ",";
-      evs += StringFormat("{\"id\":\"%I64u\",\"k\":\"open\",\"y\":\"%s\",\"d\":\"%s\",\"v\":%.2f,\"p\":%.5f,\"pl\":0}", d, sym, ty == DEAL_TYPE_BUY ? "BUY" : "SELL", v, px);
-   }
-   else if(e == DEAL_ENTRY_OUT || e == DEAL_ENTRY_OUT_BY)
-   {
-      double pl = HistoryDealGetDouble(d, DEAL_PROFIT) + HistoryDealGetDouble(d, DEAL_SWAP) + HistoryDealGetDouble(d, DEAL_COMMISSION);
-      if(evs != "") evs += ",";
-      evs += StringFormat("{\"id\":\"%I64u\",\"k\":\"close\",\"y\":\"%s\",\"d\":\"%s\",\"v\":%.2f,\"p\":%.5f,\"pl\":%.2f}", d, sym, ty == DEAL_TYPE_SELL ? "BUY" : "SELL", v, px, pl);
-   }
-}
-
 void DayRoll()
 {
-   int k = TodayKey();
-   if(k == dayKey) return;
+   int k = TodayKey(); if(k == dayKey) return;
    if(dayKey != -1) DailySummary();
    dayKey = k; riskStop = false; dayStart = AccountInfoDouble(ACCOUNT_EQUITY);
    GlobalVariableSet("fjrrfx_day", k); GlobalVariableSet("fjrrfx_ds", dayStart); GlobalVariableSet("fjrrfx_rs", 0);
 }
-
 int CloseAll()
 {
    for(int i = PositionsTotal() - 1; i >= 0; i--) { ulong t = PositionGetTicket(i); if(t > 0) trade.PositionClose(t); }
    return PositionsTotal();
 }
-
 void Guard()
 {
-   DayRoll();
-   if(!armed) return;
+   DayRoll(); if(!armed) return;
    double eq = AccountInfoDouble(ACCOUNT_EQUITY);
    if(dayStart > 0 && dayStart - eq >= dayStart * maxLossPct / 100.0)
    {
       CloseAll(); armed = false; paused = false; riskStop = true; GlobalVariableSet("fjrrfx_rs", 1);
+      Push("risk" + IntegerToString(dayKey), "risk", "Batas rugi harian tercapai", "Semua posisi ditutup dan EA dikunci sampai besok.");
       Print("BATAS RUGI HARIAN TERCAPAI: semua posisi ditutup, EA dinonaktifkan sampai besok."); return;
    }
    for(int i = PositionsTotal() - 1; i >= 0; i--)
@@ -116,85 +182,163 @@ void Guard()
       if(PositionGetDouble(POSITION_VOLUME) > maxLot + 1e-9 || PositionsTotal() > maxPos) trade.PositionClose(t);
    }
 }
-
 bool OrderAllowed(double lot) { return armed && !paused && !riskStop && lot <= maxLot && PositionsTotal() < maxPos; }
 void Strategy() { /* TODO: aturan entry/exit Anda. Setiap order wajib dicek OrderAllowed(lot) dulu. */ }
 
-void Ack(string id, string st, string err)
+//--- perintah dari aplikasi -----------------------------------------
+string Handle(string type, int arg)
 {
-   if(acks != "") acks += ",";
-   acks += StringFormat("{\"id\":\"%s\",\"s\":\"%s\",\"e\":\"%s\"}", id, st, err);
+   if(type == "START")     { if(riskStop) return "RISK_LOCKED_TODAY"; armed = true; paused = false; return ""; }
+   if(type == "STOP")      { armed = false; paused = false; return ""; }
+   if(type == "PAUSE")     { if(!armed) return "NOT_ARMED"; paused = true; pausedUntil = TimeCurrent() + arg * 3600; return ""; }
+   if(type == "CLOSE_ALL") { int left = CloseAll(); armed = false; paused = false; return left > 0 ? "CLOSE_INCOMPLETE" : ""; }
+   return "UNSUPPORTED";
+}
+void AckCmd(string id, string st, string err)
+{
+   string out, ec = (err == "") ? "{\"nullValue\":null}" : SV(err);
+   string w = "{\"update\":{\"name\":\"" + Nm("commands/" + id) + "\",\"fields\":{\"status\":" + SV(st) + ",\"errorCode\":" + ec + "}},\"updateMask\":{\"fieldPaths\":[\"status\",\"errorCode\"]},\"updateTransforms\":[{\"fieldPath\":\"processedAt\",\"setToServerValue\":\"REQUEST_TIME\"}],\"currentDocument\":{\"exists\":true}}";
+   Commit(w, out);
+}
+void PollCommands()
+{
+   string q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"commands\"}],\"where\":{\"compositeFilter\":{\"op\":\"AND\",\"filters\":[{\"fieldFilter\":{\"field\":{\"fieldPath\":\"accountId\"},\"op\":\"EQUAL\",\"value\":" + SV(devId) + "}},{\"fieldFilter\":{\"field\":{\"fieldPath\":\"status\"},\"op\":\"EQUAL\",\"value\":" + SV("queued") + "}}]}},\"orderBy\":[{\"field\":{\"fieldPath\":\"createdAt\"},\"direction\":\"ASCENDING\"}],\"limit\":10}}";
+   string out; int c = Http("POST", DB() + ":runQuery", JH(), q, out);
+   if(c == 401) { tokExp = 0; return; }
+   if(c != 200) { if(failN++ % 6 == 0) PrintFormat("Gagal membaca perintah (HTTP %d) %s", c, out); return; }
+   string mk = "/documents/commands/"; int p = StringFind(out, mk);
+   while(p >= 0)
+   {
+      int s = p + StringLen(mk), e = StringFind(out, "\"", s);
+      string id = StringSubstr(out, s, e - s);
+      int nx = StringFind(out, mk, e);
+      string seg = StringSubstr(out, e, (nx < 0 ? StringLen(out) : nx) - e);
+      p = nx;
+      if(StringFind(handled, "|" + id + "|") >= 0) { AckCmd(id, "done", ""); continue; }   // sudah dijalankan, ack ulang
+      string err = Handle(FVal(seg, "type"), (int)StringToInteger(FVal(seg, "h")));
+      handled += "|" + id + "|"; if(StringLen(handled) > 800) handled = StringSubstr(handled, 400);
+      AckCmd(id, err == "" ? "done" : "failed", err);
+   }
 }
 
-void Handle(string id, string type, int arg)
+//--- sinkronisasi status -----------------------------------------------
+string PosJson()
 {
-   string err = "";
-   if(type == "START") { if(riskStop) err = "RISK_LOCKED_TODAY"; else { armed = true; paused = false; } }
-   else if(type == "STOP") { armed = false; paused = false; }
-   else if(type == "PAUSE") { if(armed) { paused = true; pausedUntil = TimeCurrent() + arg * 3600; } else err = "NOT_ARMED"; }
-   else if(type == "CLOSE_ALL") { int left = CloseAll(); armed = false; paused = false; if(left > 0) err = "CLOSE_INCOMPLETE"; }
-   else err = "UNSUPPORTED";
-   Ack(id, err == "" ? "done" : "failed", err);
+   string a = ""; int tot = MathMin(PositionsTotal(), 50);
+   for(int i = 0; i < tot; i++)
+   {
+      ulong t = PositionGetTicket(i); if(t == 0) continue;
+      if(a != "") a += ",";
+      a += "{\"mapValue\":{\"fields\":{\"t\":" + SV(IntegerToString(t)) + ",\"y\":" + SV(PositionGetString(POSITION_SYMBOL)) + ",\"k\":" + SV(PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY ? "BUY" : "SELL") +
+           ",\"v\":" + DV(PositionGetDouble(POSITION_VOLUME)) + ",\"o\":" + DV(PositionGetDouble(POSITION_PRICE_OPEN), 5) + ",\"pl\":" + DV(PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP)) + "}}}";
+   }
+   return "{\"arrayValue\":{" + (a == "" ? "" : "\"values\":[" + a + "]") + "}}";
 }
-
-string History()
+string HistJson()
 {
    if(!HistorySelect(TimeCurrent() - 7 * 86400, TimeCurrent() + 60)) return "";
-   string h = ""; int c = 0;
+   string a = ""; int c = 0;
    for(int i = HistoryDealsTotal() - 1; i >= 0 && c < 30; i--)
    {
       ulong t = HistoryDealGetTicket(i); if(t == 0) continue;
       long e = HistoryDealGetInteger(t, DEAL_ENTRY), ty = HistoryDealGetInteger(t, DEAL_TYPE);
       if((e != DEAL_ENTRY_OUT && e != DEAL_ENTRY_OUT_BY) || (ty != DEAL_TYPE_BUY && ty != DEAL_TYPE_SELL)) continue;
-      if(c > 0) h += ",";
-      h += StringFormat("{\"t\":%I64u,\"y\":\"%s\",\"k\":\"%s\",\"v\":%.2f,\"c\":%.5f,\"pl\":%.2f,\"at\":%I64d}", t, HistoryDealGetString(t, DEAL_SYMBOL),
-           ty == DEAL_TYPE_SELL ? "BUY" : "SELL", HistoryDealGetDouble(t, DEAL_VOLUME), HistoryDealGetDouble(t, DEAL_PRICE),
-           HistoryDealGetDouble(t, DEAL_PROFIT) + HistoryDealGetDouble(t, DEAL_SWAP) + HistoryDealGetDouble(t, DEAL_COMMISSION), (long)HistoryDealGetInteger(t, DEAL_TIME));
+      if(c > 0) a += ",";
+      a += "{\"mapValue\":{\"fields\":{\"t\":" + SV(IntegerToString(t)) + ",\"y\":" + SV(HistoryDealGetString(t, DEAL_SYMBOL)) + ",\"k\":" + SV(ty == DEAL_TYPE_SELL ? "BUY" : "SELL") +
+           ",\"v\":" + DV(HistoryDealGetDouble(t, DEAL_VOLUME)) + ",\"c\":" + DV(HistoryDealGetDouble(t, DEAL_PRICE), 5) +
+           ",\"pl\":" + DV(HistoryDealGetDouble(t, DEAL_PROFIT) + HistoryDealGetDouble(t, DEAL_SWAP) + HistoryDealGetDouble(t, DEAL_COMMISSION)) + ",\"at\":" + IV((long)HistoryDealGetInteger(t, DEAL_TIME)) + "}}}";
       c++;
    }
-   return h;
+   return "{\"arrayValue\":{" + (a == "" ? "" : "\"values\":[" + a + "]") + "}}";
 }
-
 void Sync()
 {
-   string p = ""; int tot = MathMin(PositionsTotal(), 50);
-   for(int i = 0; i < tot; i++)
+   if(!EnsureToken()) return;
+   string out; int c = Http("GET", DB() + "/accounts/" + devId, JH(), "", out);
+   if(c == 401) { tokExp = 0; return; }
+   if(c != 200) { if(failN++ % 6 == 0) PrintFormat("Akun belum bisa dibaca (HTTP %d). Pairing belum selesai atau aturan Firestore belum di-deploy. %s", c, out); return; }
+   failN = 0;
+   string ou = FVal(out, "ownerUid"); if(ou != "") ownerUid = ou;
+   int r = StringFind(out, "\"risk\"");
+   if(r >= 0)
    {
-      ulong t = PositionGetTicket(i); if(t == 0) continue;
-      if(p != "") p += ",";
-      p += StringFormat("{\"t\":%I64u,\"y\":\"%s\",\"k\":\"%s\",\"v\":%.2f,\"o\":%.5f,\"pl\":%.2f}", t, PositionGetString(POSITION_SYMBOL),
-           PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY ? "BUY" : "SELL", PositionGetDouble(POSITION_VOLUME), PositionGetDouble(POSITION_PRICE_OPEN),
-           PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP));
+      double v = StringToDouble(FVal(out, "maxDailyLossPct", r)); if(v >= 0.5 && v <= 5) maxLossPct = v;
+      v = StringToDouble(FVal(out, "maxLot", r)); if(v >= 0.01 && v <= 5) maxLot = v;
+      int m = (int)StringToInteger(FVal(out, "maxPositions", r)); if(m >= 1 && m <= 10) maxPos = m;
    }
+   int n = StringFind(out, "\"notif\"");
+   if(n >= 0) { nOpen = FVal(out, "open", n) != "false"; nClose = FVal(out, "close", n) != "false"; nDaily = FVal(out, "daily", n) != "false"; nRisk = FVal(out, "risk", n) != "false"; nSys = FVal(out, "system", n) != "false"; }
+
+   double eq = AccountInfoDouble(ACCOUNT_EQUITY); peak = MathMax(peak, eq); GlobalVariableSet("fjrrfx_peak", peak);
    string st = riskStop ? "risk_stopped" : paused ? "paused" : armed ? "armed" : "stopped";
-   string body = StringFormat("{\"d\":\"%s\",\"st\":\"%s\",\"ds\":%.2f,\"a\":{\"b\":%.2f,\"e\":%.2f,\"f\":%.2f},\"p\":[%s],\"ack\":[%s],\"ev\":[%s]%s}", devId, st, dayStart,
-                 AccountInfoDouble(ACCOUNT_BALANCE), AccountInfoDouble(ACCOUNT_EQUITY), AccountInfoDouble(ACCOUNT_PROFIT), p, acks, evs, (syncN++ % 3 == 0) ? ",\"h\":[" + History() + "]" : "");
-   string out; if(!Post("/eaSync", body, token, out)) return;
-   acks = ""; evs = "";
-   string lines[]; int n = StringSplit(out, '\n', lines);
-   for(int i = 0; i < n; i++)
+   string f = "\"state\":" + SV(st) + ",\"balance\":" + DV(AccountInfoDouble(ACCOUNT_BALANCE)) + ",\"equity\":" + DV(eq) + ",\"floating\":" + DV(AccountInfoDouble(ACCOUNT_PROFIT)) +
+              ",\"dayStartEquity\":" + DV(dayStart) + ",\"peakEquity\":" + DV(peak) + ",\"positions\":" + PosJson() +
+              ",\"login\":" + IV(AccountInfoInteger(ACCOUNT_LOGIN)) + ",\"server\":" + SV(AccountInfoString(ACCOUNT_SERVER));
+   string mask = "\"state\",\"balance\",\"equity\",\"floating\",\"dayStartEquity\",\"peakEquity\",\"positions\",\"login\",\"server\"";
+   if(syncN++ % 3 == 0) { string h = HistJson(); if(h != "") { f += ",\"history\":" + h; mask += ",\"history\""; } }
+   string w = "{\"update\":{\"name\":\"" + Nm("accounts/" + devId) + "\",\"fields\":{" + f + "}},\"updateMask\":{\"fieldPaths\":[" + mask + "]},\"updateTransforms\":[{\"fieldPath\":\"lastHeartbeatAt\",\"setToServerValue\":\"REQUEST_TIME\"}],\"currentDocument\":{\"exists\":true}}";
+   c = Commit(w, out);
+   if(c == 401) { tokExp = 0; return; }
+   if(c != 200) { if(failN++ % 6 == 0) PrintFormat("Sinkron gagal (HTTP %d) %s", c, out); return; }
+   PollCommands();
+   FlushEvents();
+}
+
+//--- pairing ---------------------------------------------------------
+bool Pair()
+{
+   if(ApiKey == "" || PairCode == "") return false;
+   string out;
+   if(devId == "" && !SignUp()) return false;
+   if(!EnsureToken()) { idTok = ""; }
+   string claim = "{\"update\":{\"name\":\"" + Nm("pairings/" + PairCode) + "\",\"fields\":{\"deviceUid\":" + SV(devId) + ",\"used\":{\"booleanValue\":true},\"login\":" + IV(AccountInfoInteger(ACCOUNT_LOGIN)) + ",\"server\":" + SV(AccountInfoString(ACCOUNT_SERVER)) +
+                  "}},\"updateMask\":{\"fieldPaths\":[\"deviceUid\",\"used\",\"login\",\"server\"]},\"currentDocument\":{\"exists\":true}}";
+   int c = Commit(claim, out);
+   if(c != 200) { Print("Kode pairing ditolak/kedaluwarsa/sudah dipakai (HTTP ", c, "). Buat kode baru di aplikasi. ", out); return false; }
+   c = Http("GET", DB() + "/pairings/" + PairCode, JH(), "", out);
+   if(c != 200) return false;
+   ownerUid = FVal(out, "ownerUid"); if(ownerUid == "") return false;
+   string notif = "{\"mapValue\":{\"fields\":{\"open\":{\"booleanValue\":true},\"close\":{\"booleanValue\":true},\"daily\":{\"booleanValue\":true},\"risk\":{\"booleanValue\":true},\"system\":{\"booleanValue\":true}}}}";
+   string risk = "{\"mapValue\":{\"fields\":{\"maxDailyLossPct\":" + DV(2) + ",\"maxLot\":" + DV(0.1) + ",\"maxPositions\":" + IV(3) + "}}}";
+   string f = "\"ownerUid\":" + SV(ownerUid) + ",\"pairingCode\":" + SV(PairCode) + ",\"state\":" + SV("stopped") + ",\"risk\":" + risk + ",\"notif\":" + notif +
+              ",\"balance\":" + DV(0) + ",\"equity\":" + DV(0) + ",\"floating\":" + DV(0) + ",\"dayStartEquity\":" + DV(0) + ",\"peakEquity\":" + DV(0) + ",\"positions\":{\"arrayValue\":{}}" +
+              ",\"login\":" + IV(AccountInfoInteger(ACCOUNT_LOGIN)) + ",\"server\":" + SV(AccountInfoString(ACCOUNT_SERVER));
+   string create = "{\"update\":{\"name\":\"" + Nm("accounts/" + devId) + "\",\"fields\":{" + f + "}},\"updateTransforms\":[{\"fieldPath\":\"pairedAt\",\"setToServerValue\":\"REQUEST_TIME\"},{\"fieldPath\":\"lastHeartbeatAt\",\"setToServerValue\":\"REQUEST_TIME\"}],\"currentDocument\":{\"exists\":false}}";
+   c = Commit(create, out);
+   if(c != 200) { Print("Gagal membuat akun (HTTP ", c, "). Pastikan aturan Firestore terbaru sudah di-deploy. ", out); return false; }
+   SaveCfg();
+   Push("pair" + IntegerToString((long)TimeLocal()), "system", "EA terhubung", "Akun " + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + " · " + AccountInfoString(ACCOUNT_SERVER));
+   Print("Terhubung ke aplikasi. Kosongkan input PairCode."); return true;
+}
+
+//--- event MT5 ---------------------------------------------------------
+void OnTradeTransaction(const MqlTradeTransaction &t, const MqlTradeRequest &rq, const MqlTradeResult &rs)
+{
+   if(t.type != TRADE_TRANSACTION_DEAL_ADD || ArraySize(evq) >= 30) return;
+   ulong d = t.deal; if(!HistoryDealSelect(d)) return;
+   long e = HistoryDealGetInteger(d, DEAL_ENTRY), ty = HistoryDealGetInteger(d, DEAL_TYPE);
+   if(ty != DEAL_TYPE_BUY && ty != DEAL_TYPE_SELL) return;
+   string sym = HistoryDealGetString(d, DEAL_SYMBOL), id = IntegerToString(d);
+   double v = HistoryDealGetDouble(d, DEAL_VOLUME), px = HistoryDealGetDouble(d, DEAL_PRICE);
+   if(e == DEAL_ENTRY_IN)
+      Push(id, "open", "Posisi dibuka", sym + " " + (ty == DEAL_TYPE_BUY ? "BUY" : "SELL") + " " + DoubleToString(v, 2) + " @ " + DoubleToString(px, 5));
+   else if(e == DEAL_ENTRY_OUT || e == DEAL_ENTRY_OUT_BY)
    {
-      string f[]; StringTrimLeft(lines[i]); StringTrimRight(lines[i]);
-      int m = StringSplit(lines[i], '|', f);
-      if(m == 3 && f[0] == "CFG")
-      {
-         double v = StringToDouble(f[2]);
-         if(f[1] == "maxDailyLossPct" && v >= 0.5 && v <= 5) maxLossPct = v;
-         if(f[1] == "maxLot" && v >= 0.01 && v <= 5) maxLot = v;
-         if(f[1] == "maxPositions" && v >= 1 && v <= 10) maxPos = (int)v;
-      }
-      if(m == 4 && f[0] == "CMD") Handle(f[1], f[2], (int)StringToInteger(f[3]));
+      double pl = HistoryDealGetDouble(d, DEAL_PROFIT) + HistoryDealGetDouble(d, DEAL_SWAP) + HistoryDealGetDouble(d, DEAL_COMMISSION);
+      Push(id, "close", "Posisi ditutup · " + (pl >= 0 ? "Profit " : "Loss ") + Sg(pl), sym + " " + (ty == DEAL_TYPE_SELL ? "BUY" : "SELL") + " " + DoubleToString(v, 2) + " @ " + DoubleToString(px, 5));
    }
 }
 
 int OnInit()
 {
    if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)) Print("PERINGATAN: AutoTrading mati.");
+   if(ApiKey == "") Print("Isi input ApiKey (lihat tab Hubungkan di aplikasi).");
    LoadCfg();
-   if(devId == "" && PairCode != "") Pair();
+   if(GlobalVariableCheck("fjrrfx_peak")) peak = GlobalVariableGet("fjrrfx_peak");
    if(GlobalVariableCheck("fjrrfx_day") && (int)GlobalVariableGet("fjrrfx_day") == TodayKey())
    { dayKey = TodayKey(); dayStart = GlobalVariableGet("fjrrfx_ds"); riskStop = GlobalVariableGet("fjrrfx_rs") > 0; }
    DayRoll();
+   if(devId == "") Pair();
    EventSetTimer(SyncSeconds);   // armed selalu false saat start: aman secara default
    return INIT_SUCCEEDED;
 }
@@ -204,5 +348,6 @@ void OnTimer()
 {
    if(paused && TimeCurrent() >= pausedUntil) paused = false;
    Guard();
-   if(devId != "") Sync();
+   if(devId == "" || refreshTok == "") { if(PairCode != "") Pair(); return; }
+   Sync();
 }

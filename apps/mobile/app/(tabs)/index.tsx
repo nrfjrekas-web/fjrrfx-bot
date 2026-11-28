@@ -6,6 +6,7 @@ import { EquityChart } from "../../src/components/EquityChart";
 import { CountUp, FadeIn, PressScale, Pulse } from "../../src/components/anim";
 import { GradientCard } from "../../src/components/GradientCard";
 import { useAccount } from "../../src/lib/useAccount";
+import { errMsg } from "../../src/lib/errors";
 
 const LABEL: Record<string, string> = { stopped: "Pengaman mati", armed: "Pengaman aktif", paused: "Dijeda", risk_stopped: "Berhenti: batas rugi" };
 const COLOR: Record<string, string> = { armed: C.ok, paused: C.wn, risk_stopped: C.er };
@@ -29,7 +30,7 @@ const Head = ({ right }: { right?: React.ReactNode }) => (
 
 export default function Dashboard() {
   const { consent, acc, cmds, eq, pending, send } = useAccount();
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(Date.now()), [msg, setMsg] = useState("");
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(t); }, []);
   if (acc === undefined || consent === undefined) return <SafeAreaView style={s.page}><Banner /><View style={{ padding: 16 }}><Head /><Text style={[s.mu, { marginTop: 20 }]}>Memuat…</Text></View></SafeAreaView>;
   if (!consent || !acc) return <SafeAreaView style={s.page}><Banner /><View style={{ padding: 16 }}><Head /><Text style={[s.mu, { marginTop: 20 }]}>{!consent ? "Setujui pernyataan risiko di tab Hubungkan." : "Hubungkan EA MetaTrader 5 Anda di tab Hubungkan."}</Text></View></SafeAreaView>;
@@ -38,7 +39,7 @@ export default function Dashboard() {
   const loss = Math.max(0, acc.dayStartEquity - acc.equity), lim = (acc.dayStartEquity * acc.risk.maxDailyLossPct) / 100;
   const dd = acc.peakEquity ? ((acc.peakEquity - acc.equity) / acc.peakEquity) * 100 : 0;
   const lock = (ok: boolean) => !ok || pending || offline;
-  const run = (type: string, payload?: object) => send(type, payload).catch((e) => Alert.alert("Perintah gagal", String(e?.message).includes("EA_OFFLINE") ? "EA tidak terhubung. Tutup posisi langsung di MetaTrader 5 bila perlu." : "Server belum mengonfirmasi perintah. Coba lagi."));
+  const run = (type: string, payload?: object) => { setMsg(""); return send(type, payload).catch((e) => setMsg(errMsg(e))); };
   const closeAll = () => Alert.alert("Tutup semua posisi di akun real?", `${acc.positions.length} posisi akan ditutup pada harga pasar saat ini dan EA dinonaktifkan. Ini memakai uang sungguhan dan tidak bisa dibatalkan.`, [{ text: "Batal", style: "cancel" }, { text: "Ya, tutup semua", style: "destructive", onPress: () => run("CLOSE_ALL") }]);
   const pct = lim ? Math.min(100, (loss / lim) * 100) : 0;
 
@@ -47,6 +48,7 @@ export default function Dashboard() {
       <Banner />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
         <FadeIn i={0}><Head right={<View style={[s.pill, { borderColor: col + "66" }]}><Pulse color={col} active={st === "armed" && !offline} size={20} /><Text style={[s.statT, { color: col }]}>{offline ? "EA offline" : LABEL[st] ?? st}</Text></View>} /></FadeIn>
+        {!!msg && <FadeIn><View style={[s.note, { backgroundColor: "#3a1416", borderColor: "#6b2227" }]}><Text style={[s.noteT, { color: C.er }]} accessibilityRole="alert">{msg}</Text></View></FadeIn>}
         {(offline || pending || st === "risk_stopped") && (
           <FadeIn><View style={s.note}><Text style={s.noteT}>{offline ? "EA tidak mengirim sinyal lebih dari 30 detik. Data di bawah bisa usang. Batas risiko tetap dijaga EA bila MT5 menyala; tutup posisi langsung di MT5 bila perlu." : pending ? "Menunggu konfirmasi EA…" : "Batas rugi harian tercapai. EA terkunci sampai besok."}</Text></View></FadeIn>
         )}

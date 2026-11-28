@@ -11,7 +11,6 @@
    "package": "id.fjrrfx.bot",
    "versionCode": 1,
    "permissions": [],
-   "googleServicesFile": "./google-services.json",
    "adaptiveIcon": {
     "foregroundImage": "./assets/adaptive-icon.png",
     "backgroundColor": "#04100F"
@@ -27,8 +26,7 @@
      "imageWidth": 200,
      "backgroundColor": "#04100F"
     }
-   ],
-   "expo-notifications"
+   ]
   ],
   "icon": "./assets/icon.png"
  }

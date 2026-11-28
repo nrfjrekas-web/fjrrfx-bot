@@ -1,10 +1,11 @@
 import { useEffect, useState, useCallback } from "react";
-import { collection, doc, limit, onSnapshot, query, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, where } from "firebase/firestore";
 import * as Crypto from "expo-crypto";
-import { auth, call, db } from "./firebase";
+import { auth, db } from "./firebase";
 
 export type Pos = { t: string; y: string; k: string; v: number; o: number; pl: number };
-export type Acc = { id: string; state: string; balance: number; equity: number; floating: number; dayStartEquity: number; peakEquity: number; login: number; server: string; positions: Pos[]; history?: { t: string; y: string; k: string; v: number; c: number; pl: number; at: number }[]; risk: { maxDailyLossPct: number; maxLot: number; maxPositions: number }; lastHeartbeatAt?: { toMillis(): number } };
+export type Hist = { t: string; y: string; k: string; v: number; c: number; pl: number; at: number };
+export type Acc = { id: string; state: string; balance: number; equity: number; floating: number; dayStartEquity: number; peakEquity: number; login: number; server: string; positions: Pos[]; history?: Hist[]; risk: { maxDailyLossPct: number; maxLot: number; maxPositions: number }; notif?: Record<string, boolean>; pairedAt?: { toMillis(): number }; lastHeartbeatAt?: { toMillis(): number } };
 export type Cmd = { id: string; type: string; status: string; errorCode: string | null };
 
 export function useAccount() {
@@ -14,16 +15,22 @@ export function useAccount() {
   const [cmds, setCmds] = useState<Cmd[]>([]);
   const [eq, setEq] = useState<number[]>([]);
   useEffect(() => {
-    const a = onSnapshot(doc(db, "users", uid), (s) => setConsent(!!s.data()?.riskAcceptedAt));
-    const b = onSnapshot(query(collection(db, "accounts"), where("ownerUid", "==", uid), limit(1)), (s) => {
-      const d = s.docs[0]; if (!d) return setAcc(null);
-      const x = { id: d.id, ...(d.data() as any) } as Acc; setAcc(x); setEq((e) => [...e.slice(-59), x.equity]);
-    });
+    const a = onSnapshot(doc(db, "users", uid), (s) => setConsent(!!s.data()?.riskAcceptedAt), () => setConsent(false));
+    const b = onSnapshot(query(collection(db, "accounts"), where("ownerUid", "==", uid)), (s) => {
+      const l = s.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as Acc)).sort((x, y) => (y.pairedAt?.toMillis?.() ?? Infinity) - (x.pairedAt?.toMillis?.() ?? Infinity));
+      l.slice(1).forEach((o) => deleteDoc(doc(db, "accounts", o.id)).catch(() => {})); // pairing ulang: buang akun lama
+      setAcc(l[0] ?? null); if (l[0]) setEq((e) => [...e.slice(-59), l[0].equity]);
+    }, () => setAcc(null));
     const c = onSnapshot(query(collection(db, "commands"), where("ownerUid", "==", uid)), (s) =>
-      setCmds(s.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as Cmd)).slice(-8).reverse()));
+      setCmds(s.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as Cmd)).slice(-8).reverse()), () => {});
     return () => { a(); b(); c(); };
   }, [uid]);
   const pending = cmds.some((c) => c.status === "queued" || c.status === "processing");
-  const send = useCallback((type: string, payload: object = {}) => acc ? call("createCommand", { commandId: Crypto.randomUUID(), accountId: acc.id, type, payload }) : Promise.reject(new Error("NO_ACCOUNT")), [acc]);
-  return { consent, acc, cmds, eq, pending, send };
+  const acceptRisk = useCallback(() => setDoc(doc(db, "users", uid), { riskAcceptedAt: serverTimestamp(), riskVersion: "2026-11" }, { merge: true }), [uid]);
+  const send = useCallback(async (type: string, payload: object = {}) => {
+    if (!acc) throw new Error("NO_ACCOUNT");
+    if (Date.now() - (acc.lastHeartbeatAt?.toMillis() ?? 0) > 30000) throw new Error("EA_OFFLINE");
+    await setDoc(doc(db, "commands", Crypto.randomUUID()), { ownerUid: uid, accountId: acc.id, type, payload, status: "queued", errorCode: null, createdAt: serverTimestamp(), processedAt: null });
+  }, [acc, uid]);
+  return { consent, acc, cmds, eq, pending, send, acceptRisk };
 }
