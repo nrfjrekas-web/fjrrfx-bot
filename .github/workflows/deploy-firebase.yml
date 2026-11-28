@@ -3,21 +3,22 @@ on:
   workflow_dispatch: {}
   push:
     branches: [main]
-    paths: ["functions/**", "firestore.rules", "firestore.indexes.json", "firebase.json"]
+    paths: ["firestore.rules", "firestore.indexes.json", "firebase.json"]
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with:
+          node-version: 22
       - run: npm i -g firebase-tools
-      - run: cd functions && npm i && npm run build
       - name: Simpan kunci service account
-        env: { SA: "${{ secrets.FIREBASE_SERVICE_ACCOUNT }}" }
+        env:
+          SA: "${{ secrets.FIREBASE_SERVICE_ACCOUNT }}"
         run: printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
-      - name: Deploy rules, indeks, dan functions
+      - name: Deploy rules dan indeks Firestore
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
           PID: ${{ secrets.FIREBASE_PROJECT_ID }}
-        run: firebase deploy --only firestore,functions --project "$PID" --non-interactive
+        run: firebase deploy --only firestore --project "$PID" --non-interactive
