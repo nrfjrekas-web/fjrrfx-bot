@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // Default deny. Klien hanya membaca miliknya; semua penulisan lewat Cloud Functions.
+    match /users/{uid}    { allow read: if request.auth.uid == uid; }
+    match /accounts/{id}  { allow read: if request.auth != null && resource.data.ownerUid == request.auth.uid; }
+    match /commands/{id}  { allow read: if request.auth != null && resource.data.ownerUid == request.auth.uid; }
+    match /notifications/{id} { allow read: if request.auth != null && resource.data.ownerUid == request.auth.uid; }
+    // devices (hash token) & pairings tidak bisa diakses klien sama sekali.
+  }
+}

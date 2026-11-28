@@ -1,0 +1,38 @@
+import { useEffect, useState } from "react";
+import { Alert, Pressable, Text, TextInput, View, StyleSheet } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { C } from "../../src/theme";
+import { call } from "../../src/lib/firebase";
+import { useAccount } from "../../src/lib/useAccount";
+
+const F = [["maxDailyLossPct", "Batas rugi harian (%)", 0.5, 5], ["maxLot", "Lot maksimum per posisi", 0.01, 5], ["maxPositions", "Posisi terbuka maksimum", 1, 10]] as const;
+
+export default function Risk() {
+  const { acc } = useAccount();
+  const [v, setV] = useState<Record<string, string>>({});
+  useEffect(() => { if (acc) setV(Object.fromEntries(Object.entries(acc.risk).map(([k, x]) => [k, String(x)]))); }, [acc?.id]);
+  if (!acc) return <SafeAreaView style={s.page}><Text style={[s.mu, { padding: 24 }]}>Hubungkan EA dulu di tab Hubungkan.</Text></SafeAreaView>;
+  const bad = F.find(([k, , a, b]) => !(Number(v[k]) >= a && Number(v[k]) <= b));
+  const save = () => call("updateRisk", { accountId: acc.id, ...Object.fromEntries(F.map(([k]) => [k, Number(v[k])])) })
+    .then(() => Alert.alert("Tersimpan", "EA memakai batas baru pada sinkronisasi berikutnya (sekitar 10 detik)."))
+    .catch(() => Alert.alert("Gagal menyimpan", "Periksa koneksi lalu coba lagi."));
+  return (
+    <SafeAreaView style={s.page}>
+      <View style={{ padding: 16, gap: 10 }}>
+        <Text style={s.h}>Batas risiko</Text>
+        <Text style={s.mu}>Dijaga langsung oleh EA di terminal Anda. Batas rugi menutup semua posisi dan mengunci EA sampai hari berikutnya.</Text>
+        {F.map(([k, label, a, b]) => (
+          <View key={k}><Text style={s.mu}>{label} ({a} – {b})</Text>
+            <TextInput style={s.in} keyboardType="decimal-pad" value={v[k] ?? ""} onChangeText={(t) => setV({ ...v, [k]: t.replace(",", ".") })} /></View>
+        ))}
+        {bad && <Text style={{ color: C.er }} accessibilityRole="alert">{bad[1]} harus antara {bad[2]} dan {bad[3]}.</Text>}
+        <Pressable style={[s.btn, bad && { opacity: 0.35 }]} disabled={!!bad} onPress={save}><Text style={s.btnT}>Simpan batas risiko</Text></Pressable>
+      </View>
+    </SafeAreaView>
+  );
+}
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: C.bg }, h: { color: C.tx, fontSize: 22, fontWeight: "800" }, mu: { color: C.mu, fontSize: 13 },
+  in: { backgroundColor: C.card, color: C.tx, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: C.line, marginTop: 4 },
+  btn: { backgroundColor: C.p, borderRadius: 16, padding: 16, alignItems: "center", marginTop: 8 }, btnT: { color: C.ink, fontWeight: "800" },
+});

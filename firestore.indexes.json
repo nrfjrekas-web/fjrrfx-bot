@@ -1,0 +1,37 @@
+{
+ "indexes": [
+  {
+   "collectionGroup": "commands",
+   "queryScope": "COLLECTION",
+   "fields": [
+    {
+     "fieldPath": "accountId",
+     "order": "ASCENDING"
+    },
+    {
+     "fieldPath": "status",
+     "order": "ASCENDING"
+    },
+    {
+     "fieldPath": "createdAt",
+     "order": "ASCENDING"
+    }
+   ]
+  },
+  {
+   "collectionGroup": "notifications",
+   "queryScope": "COLLECTION",
+   "fields": [
+    {
+     "fieldPath": "ownerUid",
+     "order": "ASCENDING"
+    },
+    {
+     "fieldPath": "createdAt",
+     "order": "DESCENDING"
+    }
+   ]
+  }
+ ],
+ "fieldOverrides": []
+}

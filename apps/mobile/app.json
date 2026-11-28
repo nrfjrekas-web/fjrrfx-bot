@@ -1,0 +1,35 @@
+{
+ "expo": {
+  "name": "FjrrFX-BOT",
+  "slug": "fjrrfx-bot",
+  "scheme": "fjrrfxbot",
+  "version": "1.0.0",
+  "orientation": "portrait",
+  "userInterfaceStyle": "dark",
+  "backgroundColor": "#04100F",
+  "android": {
+   "package": "id.fjrrfx.bot",
+   "versionCode": 1,
+   "permissions": [],
+   "googleServicesFile": "./google-services.json",
+   "adaptiveIcon": {
+    "foregroundImage": "./assets/adaptive-icon.png",
+    "backgroundColor": "#04100F"
+   }
+  },
+  "plugins": [
+   "expo-router",
+   "expo-secure-store",
+   [
+    "expo-splash-screen",
+    {
+     "image": "./assets/splash-icon.png",
+     "imageWidth": 200,
+     "backgroundColor": "#04100F"
+    }
+   ],
+   "expo-notifications"
+  ],
+  "icon": "./assets/icon.png"
+ }
+}
