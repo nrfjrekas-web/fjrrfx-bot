@@ -1,11 +1,40 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
-    // Default deny. Klien hanya membaca miliknya; semua penulisan lewat Cloud Functions.
-    match /users/{uid}    { allow read: if request.auth.uid == uid; }
-    match /accounts/{id}  { allow read: if request.auth != null && resource.data.ownerUid == request.auth.uid; }
-    match /commands/{id}  { allow read: if request.auth != null && resource.data.ownerUid == request.auth.uid; }
-    match /notifications/{id} { allow read: if request.auth != null && resource.data.ownerUid == request.auth.uid; }
-    // devices (hash token) & pairings tidak bisa diakses klien sama sekali.
+    // Profil & persetujuan user
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Akun trading milik user
+    match /accounts/{id} {
+      allow read: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Perintah ke EA milik user
+    match /commands/{id} {
+      allow read: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Notifikasi milik user
+    match /notifications/{id} {
+      allow read: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Pairing EA MetaTrader 5
+    match /pairings/{id} {
+      allow read, write: if request.auth != null;
+    }
+
+    // Default deny untuk koleksi lain
+    match /{document=**} {
+      allow read, write: if false;
+    }
   }
 }
