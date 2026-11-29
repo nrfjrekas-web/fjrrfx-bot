@@ -1,5 +1,6 @@
 import { FlatList, Text, View, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AccountSwitcher } from "../../src/components/AccountSwitcher";
 import { C, money, signed } from "../../src/theme";
 import { useAccount } from "../../src/lib/useAccount";
 
@@ -9,6 +10,7 @@ export default function History() {
   return (
     <SafeAreaView style={s.page}>
       <View style={{ padding: 16 }}>
+        <AccountSwitcher />
         <Text style={s.h}>Riwayat transaksi</Text>
         <Text style={s.mu}>Posisi yang sudah ditutup, 7 hari terakhir (maks 30). Diperbarui tiap sekitar 30 detik.</Text>
         {h.length > 0 && <Text style={[s.sum, { color: total >= 0 ? C.ok : C.er }]}>{signed(total)} total</Text>}

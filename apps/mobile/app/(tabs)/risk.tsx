@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { doc, updateDoc } from "firebase/firestore";
+import { AccountSwitcher } from "../../src/components/AccountSwitcher";
 import { C } from "../../src/theme";
 import { db } from "../../src/lib/firebase";
 import { errMsg } from "../../src/lib/errors";
@@ -23,6 +24,7 @@ export default function Risk() {
   return (
     <SafeAreaView style={s.page}>
       <View style={{ padding: 16, gap: 10 }}>
+        <AccountSwitcher />
         <Text style={s.h}>Batas risiko</Text>
         <Text style={s.mu}>Dijaga langsung oleh EA di terminal Anda. Batas rugi menutup semua posisi dan mengunci EA sampai hari berikutnya.</Text>
         {F.map(([k, label, a, b]) => (

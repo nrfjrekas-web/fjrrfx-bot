@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { C, brand, money, signed } from "../../src/theme";
 import { EquityChart } from "../../src/components/EquityChart";
 import { CountUp, FadeIn, PressScale, Pulse } from "../../src/components/anim";
+import { AccountSwitcher } from "../../src/components/AccountSwitcher";
 import { GradientCard } from "../../src/components/GradientCard";
 import { useAccount } from "../../src/lib/useAccount";
 import { errMsg } from "../../src/lib/errors";
@@ -48,6 +49,7 @@ export default function Dashboard() {
       <Banner />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
         <FadeIn i={0}><Head right={<View style={[s.pill, { borderColor: col + "66" }]}><Pulse color={col} active={st === "armed" && !offline} size={20} /><Text style={[s.statT, { color: col }]}>{offline ? "EA offline" : LABEL[st] ?? st}</Text></View>} /></FadeIn>
+        <FadeIn i={0}><AccountSwitcher /></FadeIn>
         {!!msg && <FadeIn><View style={[s.note, { backgroundColor: "#3a1416", borderColor: "#6b2227" }]}><Text style={[s.noteT, { color: C.er }]} accessibilityRole="alert">{msg}</Text></View></FadeIn>}
         {(offline || pending || st === "risk_stopped") && (
           <FadeIn><View style={s.note}><Text style={s.noteT}>{offline ? "EA tidak mengirim sinyal lebih dari 30 detik. Data di bawah bisa usang. Batas risiko tetap dijaga EA bila MT5 menyala; tutup posisi langsung di MT5 bila perlu." : pending ? "Menunggu konfirmasi EA…" : "Batas rugi harian tercapai. EA terkunci sampai besok."}</Text></View></FadeIn>

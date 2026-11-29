@@ -3,7 +3,7 @@
   "name": "FjrrFX-BOT",
   "slug": "fjrrfx-bot",
   "scheme": "fjrrfxbot",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "orientation": "portrait",
   "userInterfaceStyle": "dark",
   "backgroundColor": "#04100F",
@@ -14,7 +14,8 @@
    "adaptiveIcon": {
     "foregroundImage": "./assets/adaptive-icon.png",
     "backgroundColor": "#04100F"
-   }
+   },
+   "googleServicesFile": "./google-services.json"
   },
   "plugins": [
    "expo-router",
@@ -26,7 +27,8 @@
      "imageWidth": 200,
      "backgroundColor": "#04100F"
     }
-   ]
+   ],
+   "expo-notifications"
   ],
   "icon": "./assets/icon.png"
  }

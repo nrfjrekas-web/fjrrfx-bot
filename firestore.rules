@@ -42,7 +42,9 @@ service cloud.firestore {
         && get(/databases/$(db)/documents/pairings/$(request.resource.data.pairingCode)).data.ownerUid == request.resource.data.ownerUid
         && request.resource.data.state == 'stopped' && riskOk(request.resource.data.risk);
       allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
-        && keysOnly(['risk', 'notif']) && riskOk(request.resource.data.risk);
+        && keysOnly(['risk', 'notif', 'pushTokens', 'nickname']) && riskOk(request.resource.data.risk)
+        && (!('nickname' in request.resource.data) || request.resource.data.nickname.size() <= 30)
+        && (!('pushTokens' in request.resource.data) || request.resource.data.pushTokens.size() <= 10);
       allow update: if signedIn() && request.auth.uid == id
         && keysOnly(['state', 'balance', 'equity', 'floating', 'dayStartEquity', 'peakEquity', 'positions', 'history', 'lastHeartbeatAt', 'login', 'server']);
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;

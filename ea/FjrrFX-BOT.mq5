@@ -5,6 +5,7 @@
 //|  https://identitytoolkit.googleapis.com                           |
 //|  https://securetoken.googleapis.com                               |
 //|  https://firestore.googleapis.com                                 |
+//|  https://exp.host           (push ke HP lewat aplikasi)           |
 //|  https://api.telegram.org   (hanya bila memakai Telegram)         |
 //+------------------------------------------------------------------+
 #property copyright "FjrrFX-BOT"
@@ -39,6 +40,8 @@ input int      InpSL_Distance = 1000;         // Jarak SL dari Harga
 input int      InpMagic       = 999891;
 
 struct Ev { string id; string kind; string title; string body; };
+string pushToks[];
+string nick = "";
 CTrade trade;
 Ev evq[];
 
@@ -131,13 +134,17 @@ string FVal(string j, string k, int from = 0)
 void SaveCfg()
 {
    int f = FileOpen("fjrrfx.cfg", FILE_WRITE | FILE_TXT | FILE_ANSI);
-   if(f != INVALID_HANDLE) { FileWriteString(f, devId + "|" + refreshTok); FileClose(f); }
+   if(f != INVALID_HANDLE) { FileWriteString(f, devId + "|" + refreshTok + "|" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN))); FileClose(f); }
 }
 void LoadCfg()
 {
    int f = FileOpen("fjrrfx.cfg", FILE_READ | FILE_TXT | FILE_ANSI); if(f == INVALID_HANDLE) return;
    string s = FileReadString(f), p[]; FileClose(f);
-   if(StringSplit(s, '|', p) == 2) { devId = p[0]; refreshTok = p[1]; }
+   int n = StringSplit(s, '|', p);
+   if(n < 2) return;
+   if(n >= 3 && StringToInteger(p[2]) != AccountInfoInteger(ACCOUNT_LOGIN))
+   { Print("Terminal ini login ke akun lain. Buat kode pairing baru untuk akun ini."); GlobalVariablesDeleteAll("fjrrfx_"); return; }
+   devId = p[0]; refreshTok = p[1];
 }
 bool SignUp()
 {
@@ -173,6 +180,30 @@ void Telegram(string text)
    StringReplace(text, "\n", "\\n"); string out;
    Http("POST", "https://api.telegram.org/bot" + TelegramToken + "/sendMessage", "Content-Type: application/json\r\n", "{\"chat_id\":\"" + TelegramChatId + "\",\"text\":\"" + text + "\"}", out);
 }
+void ParseTokens(string j)   // token Expo Push milik HP pemilik (diisi aplikasi)
+{
+   ArrayResize(pushToks, 0); int p = 0;
+   while(ArraySize(pushToks) < 5)
+   {
+      int q = StringFind(j, "PushToken[", p); if(q < 0) break;
+      int st = q;
+      if(q >= 8 && StringSubstr(j, q - 8, 8) == "Exponent") st = q - 8; else if(q >= 4 && StringSubstr(j, q - 4, 4) == "Expo") st = q - 4;
+      int e = StringFind(j, "]", q); if(e < 0) break;
+      int n = ArraySize(pushToks); ArrayResize(pushToks, n + 1); pushToks[n] = StringSubstr(j, st, e - st + 1); p = e + 1;
+   }
+}
+void ExpoPush(string title, string body)   // push gratis ke HP lewat Expo, langsung dari EA
+{
+   int n = ArraySize(pushToks); if(n == 0) return;
+   StringReplace(title, "\"", "'"); StringReplace(body, "\"", "'");
+   string arr = "", out;
+   for(int i = 0; i < n; i++)
+   {
+      if(i > 0) arr += ",";
+      arr += "{\"to\":\"" + pushToks[i] + "\",\"title\":\"" + title + "\",\"body\":\"" + body + "\",\"sound\":\"default\",\"channelId\":\"trade\",\"priority\":\"high\"}";
+   }
+   Http("POST", "https://exp.host/--/api/v2/push/send", "Content-Type: application/json\r\nAccept: application/json\r\n", "[" + arr + "]", out);
+}
 void FlushEvents()
 {
    int sent = 0;
@@ -186,7 +217,12 @@ void FlushEvents()
          string w = "{\"update\":{\"name\":\"" + Nm("notifications/" + devId + "_" + e.id) + "\",\"fields\":{\"ownerUid\":" + SV(ownerUid) + ",\"accountId\":" + SV(devId) + ",\"kind\":" + SV(e.kind) + ",\"title\":" + SV(e.title) + ",\"body\":" + SV(e.body) + "}},\"updateTransforms\":[{\"fieldPath\":\"createdAt\",\"setToServerValue\":\"REQUEST_TIME\"}],\"currentDocument\":{\"exists\":false}}";
          int c = Commit(w, out);
          if(c == -1 || c == 401 || c == 429 || c >= 500) break;
-         if(c == 200 || c == 403) Telegram(e.title + "\n" + e.body);
+         if(c == 200 || c == 403)
+         {
+            string lab = (nick != "" ? nick : "Akun " + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)));
+            Telegram(lab + " · " + e.title + "\n" + e.body);
+            ExpoPush(lab + " · " + e.title, e.body);
+         }
       }
       for(int i = 1; i < ArraySize(evq); i++) evq[i - 1] = evq[i];
       ArrayResize(evq, ArraySize(evq) - 1); sent++;
@@ -553,6 +589,8 @@ void Sync()
    if(c != 200) { if(failN++ % 6 == 0) PrintFormat("Akun belum bisa dibaca (HTTP %d). Pairing belum selesai atau aturan Firestore belum di-deploy. %s", c, out); return; }
    failN = 0;
    string ou = FVal(out, "ownerUid"); if(ou != "") ownerUid = ou;
+   nick = FVal(out, "nickname"); StringReplace(nick, "\"", "'");
+   ParseTokens(out);
    int r = StringFind(out, "\"risk\"");
    if(r >= 0)
    {
