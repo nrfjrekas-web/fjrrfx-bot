@@ -9,38 +9,21 @@ import { C } from "../src/theme";
 
 function Ota() {
   const { isUpdatePending } = Updates.useUpdates();
-  useEffect(() => {
-    if (isUpdatePending) {
-      Alert.alert(
-        "Pembaruan siap",
-        "Mulai ulang aplikasi untuk memakai versi terbaru.",
-        [{ text: "Nanti" }, { text: "Mulai ulang", onPress: () => Updates.reloadAsync() }]
-      );
-    }
-  }, [isUpdatePending]);
+  useEffect(() => { if (isUpdatePending) Alert.alert("Pembaruan siap", "Mulai ulang aplikasi untuk memakai versi terbaru.", [{ text: "Nanti" }, { text: "Mulai ulang", onPress: () => Updates.reloadAsync() }]); }, [isUpdatePending]);
   return null;
 }
 
 export default function Layout() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
-
-  useEffect(() => {
-    return onAuthStateChanged(auth, (u) => setUser(u));
-  }, []);
-
+  useEffect(() => onAuthStateChanged(auth, setUser), []);
   if (user === undefined) return null;
-
   return (
     <>
       <StatusBar style="light" />
       <Ota />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }}>
-        <Stack.Protected guard={!!user}>
-          <Stack.Screen name="(tabs)" />
-        </Stack.Protected>
-        <Stack.Protected guard={!user}>
-          <Stack.Screen name="login" />
-        </Stack.Protected>
+        <Stack.Protected guard={!!user}><Stack.Screen name="(tabs)" /></Stack.Protected>
+        <Stack.Protected guard={!user}><Stack.Screen name="login" /></Stack.Protected>
       </Stack>
     </>
   );
