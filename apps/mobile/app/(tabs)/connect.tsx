@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Text, TextInput, View, StyleSheet } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Screen } from "../../src/components/Screen";
 import { signOut } from "firebase/auth";
 import { doc, onSnapshot, serverTimestamp, setDoc, Timestamp } from "firebase/firestore";
 import * as Crypto from "expo-crypto";
@@ -39,7 +39,7 @@ export default function Connect() {
     setCode(c);
   });
   return (
-    <SafeAreaView style={s.page}>
+    <Screen>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
         <Text style={s.h}>Akun MetaTrader 5</Text>
         {!!msg && <View style={s.err}><Text style={{ color: C.er }} accessibilityRole="alert">{msg}</Text></View>}
@@ -66,13 +66,13 @@ export default function Connect() {
         )}
         <Pressable style={[s.btn, s.ghost]} onPress={() => signOut(auth)}><Text style={[s.btnT, { color: C.tx }]}>Keluar</Text></Pressable>
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: C.bg }, h: { color: C.tx, fontSize: 22, fontWeight: "800" }, t: { color: C.tx, fontWeight: "700", fontSize: 16 }, mu: { color: C.mu, fontSize: 13, lineHeight: 19 },
   mono: { color: C.hi, fontSize: 12, fontFamily: "monospace" }, err: { backgroundColor: "#3a1416", borderRadius: 12, padding: 12 },
-  card: { backgroundColor: C.card, borderRadius: 20, padding: 16, gap: 10, borderWidth: 1, borderColor: C.line }, acc: { backgroundColor: C.card, borderRadius: 20, padding: 14, gap: 8, borderWidth: 1, borderColor: C.line },
+  card: { backgroundColor: "#0A1F1DCC", borderRadius: 22, padding: 16, gap: 10, borderWidth: 1, borderColor: C.hi + "40" }, acc: { backgroundColor: "#0A1F1DCC", borderRadius: 22, padding: 14, gap: 8, borderWidth: 1, borderColor: C.hi + "40" },
   in: { backgroundColor: C.bg, color: C.tx, borderRadius: 12, padding: 10, borderWidth: 1, borderColor: C.line }, row: { flexDirection: "row", gap: 8 },
   btn: { flex: 1, backgroundColor: C.p, borderRadius: 16, padding: 14, alignItems: "center" }, ghost: { backgroundColor: C.raise }, btnT: { color: C.ink, fontWeight: "800" },
   code: { color: C.hi, fontSize: 34, fontWeight: "800", letterSpacing: 6, textAlign: "center", fontVariant: ["tabular-nums"] },

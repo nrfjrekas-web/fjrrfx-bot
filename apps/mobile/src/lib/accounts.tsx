@@ -1,6 +1,6 @@
 import { createContext, createElement, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import * as Crypto from "expo-crypto";
 import { auth, db } from "./firebase";
 import { getPushToken } from "./push";
@@ -10,6 +10,7 @@ export type Pos = { t: string; y: string; k: string; v: number; o: number; pl: n
 export type Hist = { t: string; y: string; k: string; v: number; c: number; pl: number; at: number };
 export type Acc = { id: string; state: string; balance: number; equity: number; floating: number; dayStartEquity: number; peakEquity: number; login: number; server: string; nickname?: string; positions: Pos[]; history?: Hist[]; pushTokens?: string[]; risk: { maxDailyLossPct: number; maxLot: number; maxPositions: number }; notif?: Record<string, boolean>; pairedAt?: TS; lastHeartbeatAt?: TS };
 export type Cmd = { id: string; accountId: string; type: string; status: string; errorCode: string | null; createdAt?: TS };
+export type Notif = { id: string; accountId?: string; title: string; body: string; createdAt?: TS };
 export const accName = (a: Acc) => a.nickname?.trim() || `Akun ${a.login}`;
 const ms = (t?: TS) => t?.toMillis?.() ?? Infinity;
 
@@ -18,6 +19,7 @@ type Ctx = {
   send: (type: string, payload?: object) => Promise<void>; acceptRisk: () => Promise<void>;
   rename: (id: string, name: string) => Promise<void>; remove: (id: string) => Promise<void>;
   pushToken?: string | null; enablePush: () => Promise<void>;
+  notifs: Notif[]; unread: number; markSeen: () => void;
 };
 const C = createContext<Ctx>(null as any);
 export const useAccount = () => useContext(C);
@@ -30,8 +32,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [eqMap, setEqMap] = useState<Record<string, number[]>>({});
   const [sel, setSel] = useState<string | null>(null);
   const [pushToken, setPushToken] = useState<string | null | undefined>();
+  const [notifs, setNotifs] = useState<Notif[]>([]);
+  const [seen, setSeen] = useState(Date.now());
   const tried = useRef<Set<string>>(new Set());
 
+  useEffect(() => { AsyncStorage.getItem("fjrrfx.seen").then((v) => v && setSeen(Number(v))).catch(() => {}); }, []);
   useEffect(() => { AsyncStorage.getItem("fjrrfx.sel").then((v) => v && setSel(v)).catch(() => {}); }, []);
   useEffect(() => { getPushToken(false).then(setPushToken).catch(() => setPushToken(null)); }, []);
   useEffect(() => {
@@ -50,7 +55,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       setEqMap((m) => { const n = { ...m }; l.forEach((x) => { n[x.id] = [...(n[x.id] ?? []).slice(-59), x.equity]; }); return n; });
     }, () => setAccounts([]));
     const c = onSnapshot(query(collection(db, "commands"), where("ownerUid", "==", uid)), (s) => setAllCmds(s.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as Cmd))), () => {});
-    return () => { a(); b(); c(); };
+    const d = onSnapshot(query(collection(db, "notifications"), where("ownerUid", "==", uid), orderBy("createdAt", "desc"), limit(50)), (s) => setNotifs(s.docs.map((x) => ({ id: x.id, ...(x.data() as any) }))), () => {});
+    return () => { a(); b(); c(); d(); };
   }, [uid]);
 
   // Simpan token push HP ini ke tiap akun (EA membacanya dan mengirim push langsung).
@@ -77,6 +83,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const remove = useCallback((id: string) => deleteDoc(doc(db, "accounts", id)), []);
   const enablePush = useCallback(async () => { const t = await getPushToken(true); if (!t) throw new Error("DENIED"); tried.current.clear(); setPushToken(t); }, []);
 
-  const value: Ctx = { consent, accounts, acc, select, cmds, eq: eqMap[acc?.id ?? ""] ?? [], pending, send, acceptRisk, rename, remove, pushToken, enablePush };
+  const unread = notifs.filter((n) => (n.createdAt?.toMillis?.() ?? Date.now()) > seen).length;
+  const markSeen = useCallback(() => { const t = Date.now(); setSeen(t); AsyncStorage.setItem("fjrrfx.seen", String(t)).catch(() => {}); }, []);
+  const value: Ctx = { consent, accounts, acc, select, cmds, eq: eqMap[acc?.id ?? ""] ?? [], pending, send, acceptRisk, rename, remove, pushToken, enablePush, notifs, unread, markSeen };
   return createElement(C.Provider, { value }, children);
 }

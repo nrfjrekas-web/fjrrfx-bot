@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View, StyleSheet } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Screen } from "../../src/components/Screen";
 import { doc, updateDoc } from "firebase/firestore";
 import { AccountSwitcher } from "../../src/components/AccountSwitcher";
 import { C } from "../../src/theme";
@@ -14,7 +14,7 @@ export default function Risk() {
   const { acc } = useAccount();
   const [v, setV] = useState<Record<string, string>>({}), [msg, setMsg] = useState(""), [ok, setOk] = useState(false);
   useEffect(() => { if (acc) setV(Object.fromEntries(Object.entries(acc.risk).map(([k, x]) => [k, String(x)]))); }, [acc?.id]);
-  if (!acc) return <SafeAreaView style={s.page}><Text style={[s.mu, { padding: 24 }]}>Hubungkan EA dulu di tab Hubungkan.</Text></SafeAreaView>;
+  if (!acc) return <Screen><Text style={[s.mu, { padding: 24 }]}>Hubungkan EA dulu di tab Hubungkan.</Text></Screen>;
   const bad = F.find(([k, , a, b]) => !(Number(v[k]) >= a && Number(v[k]) <= b));
   const save = async () => {
     setMsg(""); setOk(false);
@@ -22,7 +22,7 @@ export default function Risk() {
     catch (e) { setMsg(errMsg(e)); }
   };
   return (
-    <SafeAreaView style={s.page}>
+    <Screen>
       <View style={{ padding: 16, gap: 10 }}>
         <AccountSwitcher />
         <Text style={s.h}>Batas risiko</Text>
@@ -36,7 +36,7 @@ export default function Risk() {
         {ok && <Text style={{ color: C.ok }}>Tersimpan. EA memakai batas baru dalam sekitar 10 detik.</Text>}
         <Pressable style={[s.btn, bad && { opacity: 0.35 }]} disabled={!!bad} onPress={save}><Text style={s.btnT}>Simpan batas risiko</Text></Pressable>
       </View>
-    </SafeAreaView>
+    </Screen>
   );
 }
 const s = StyleSheet.create({
