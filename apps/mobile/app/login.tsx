@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View, StyleSheet } from "react-native";
+import { Image, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../src/lib/firebase";
@@ -11,7 +11,7 @@ import { GradBtn, glass } from "../src/components/ui";
 
 export default function Login() {
   const [reg, setReg] = useState(false), [email, setEmail] = useState(""), [pw, setPw] = useState(""), [pw2, setPw2] = useState("");
-  const [show, setShow] = useState(false), [err, setErr] = useState(""), [ok, setOk] = useState(""), [busy, setBusy] = useState(false), [focus, setFocus] = useState("");
+  const [show, setShow] = useState(false), [err, setErr] = useState(""), [ok, setOk] = useState(""), [busy, setBusy] = useState(false);
   const submit = async () => {
     setErr(""); setOk("");
     if (!email.includes("@")) return setErr("Isi email dengan benar.");
@@ -27,10 +27,9 @@ export default function Login() {
     if (!email.includes("@")) return setErr("Isi email dulu, lalu ketuk Lupa kata sandi.");
     try { await sendPasswordResetEmail(auth, email.trim()); setOk("Tautan atur ulang kata sandi dikirim ke email Anda."); } catch (e: any) { setErr(authMsg(e)); }
   };
-  const field = (k: string) => [s.field, focus === k && s.fieldOn];
   return (
     <Screen>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <ScrollView contentContainerStyle={{ padding: 22, paddingBottom: 40, gap: 14 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <FadeIn i={0} style={{ alignItems: "center", height: 230, justifyContent: "center" }}>
             <Glow size={250} color={C.hi} />
@@ -49,16 +48,16 @@ export default function Login() {
               ))}
             </View>
           </FadeIn>
-          <FadeIn i={3} style={{ gap: 12 }}>
-            <View style={field("e")}><Ionicons name="mail-outline" size={20} color={focus === "e" ? C.hi : C.mu} /><TextInput style={s.in} placeholder="Email" placeholderTextColor={C.mu} autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} onFocus={() => setFocus("e")} onBlur={() => setFocus("")} /></View>
-            <View style={field("p")}><Ionicons name="lock-closed-outline" size={20} color={focus === "p" ? C.hi : C.mu} /><TextInput style={s.in} placeholder="Kata sandi" placeholderTextColor={C.mu} secureTextEntry={!show} autoCapitalize="none" value={pw} onChangeText={setPw} onFocus={() => setFocus("p")} onBlur={() => setFocus("")} />
+          <View style={{ gap: 12 }}>
+            <View style={s.field}><Ionicons name="mail-outline" size={20} color={C.hi} /><TextInput style={s.in} autoComplete="off" importantForAutofill="no" autoCorrect={false} placeholder="Email" placeholderTextColor={C.mu} autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} /></View>
+            <View style={s.field}><Ionicons name="lock-closed-outline" size={20} color={C.hi} /><TextInput style={s.in} autoComplete="off" importantForAutofill="no" autoCorrect={false} placeholder="Kata sandi" placeholderTextColor={C.mu} secureTextEntry={!show} autoCapitalize="none" value={pw} onChangeText={setPw} />
               <Pressable onPress={() => setShow(!show)} accessibilityLabel={show ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"} hitSlop={10}><Ionicons name={show ? "eye-off-outline" : "eye-outline"} size={21} color={C.mu} /></Pressable></View>
-            {reg && <View style={field("q")}><Ionicons name="shield-checkmark-outline" size={20} color={focus === "q" ? C.hi : C.mu} /><TextInput style={s.in} placeholder="Ulangi kata sandi" placeholderTextColor={C.mu} secureTextEntry={!show} autoCapitalize="none" value={pw2} onChangeText={setPw2} onFocus={() => setFocus("q")} onBlur={() => setFocus("")} /></View>}
+            {reg && <View style={s.field}><Ionicons name="shield-checkmark-outline" size={20} color={C.hi} /><TextInput style={s.in} autoComplete="off" importantForAutofill="no" autoCorrect={false} placeholder="Ulangi kata sandi" placeholderTextColor={C.mu} secureTextEntry={!show} autoCapitalize="none" value={pw2} onChangeText={setPw2} /></View>}
             {!reg && <Pressable onPress={forgot} hitSlop={8} accessibilityRole="button"><Text style={s.link}>Lupa kata sandi?</Text></Pressable>}
             {!!err && <View style={s.msg}><Ionicons name="alert-circle" size={18} color={C.er} /><Text style={{ color: C.er, flex: 1 }} accessibilityRole="alert">{err}</Text></View>}
             {!!ok && <View style={[s.msg, { borderColor: C.ok + "88" }]}><Ionicons name="checkmark-circle" size={18} color={C.ok} /><Text style={{ color: C.ok, flex: 1 }}>{ok}</Text></View>}
             <GradBtn t={busy ? "Memproses…" : reg ? "Buat akun" : "Masuk"} icon={reg ? "person-add-outline" : "log-in-outline"} off={busy} onPress={submit} />
-          </FadeIn>
+          </View>
           <FadeIn i={4}><Text style={s.foot}>Akun real: transaksi memakai uang sungguhan. Aplikasi ini alat bantu kendali dan pengaman, bukan nasihat keuangan, tanpa jaminan profit. Uji dulu di akun demo.</Text></FadeIn>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -68,8 +67,7 @@ export default function Login() {
 const s = StyleSheet.create({
   brand: { color: C.tx, fontSize: 38, textAlign: "center", ...brand, textShadowColor: C.hi + "AA", textShadowRadius: 16 }, tag: { color: C.tx, opacity: 0.85, textAlign: "center", marginTop: 2 },
   seg: { flexDirection: "row", padding: 5, borderRadius: 20 }, segB: { flex: 1, paddingVertical: 12, borderRadius: 16, alignItems: "center" }, segOn: { backgroundColor: C.p, shadowColor: C.hi, shadowOpacity: 0.9, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 8 }, segT: { color: C.mu, fontWeight: "900", fontSize: 15 },
-  field: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#0A1F1DDD", borderRadius: 18, borderWidth: 1, borderColor: C.line, paddingHorizontal: 14 },
-  fieldOn: { borderColor: C.hi, shadowColor: C.hi, shadowOpacity: 0.8, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 7 },
+  field: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#0A1F1DDD", borderRadius: 18, borderWidth: 1, borderColor: C.hi + "66", paddingHorizontal: 14 },
   in: { flex: 1, color: C.tx, paddingVertical: 15, fontSize: 15 }, link: { color: C.cyan, fontWeight: "700", textAlign: "right" },
   msg: { flexDirection: "row", gap: 8, alignItems: "center", backgroundColor: "#3a1416cc", borderRadius: 14, padding: 12, borderWidth: 1, borderColor: C.er + "66" },
   foot: { color: C.mu, fontSize: 11.5, textAlign: "center", lineHeight: 17 },
