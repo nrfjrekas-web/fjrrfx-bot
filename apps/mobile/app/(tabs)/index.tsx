@@ -6,7 +6,7 @@ import { EquityChart } from "../../src/components/EquityChart";
 import { CountUp, FadeIn, PressScale, Pulse } from "../../src/components/anim";
 import { AccountSwitcher } from "../../src/components/AccountSwitcher";
 import { GradientCard } from "../../src/components/GradientCard";
-import { useAccount } from "../../src/lib/useAccount";
+import { useAccount } from "../../src/lib/accounts";
 import { errMsg } from "../../src/lib/errors";
 
 const LABEL: Record<string, string> = { stopped: "Pengaman mati", armed: "Pengaman aktif", paused: "Dijeda", risk_stopped: "Berhenti: batas rugi" };

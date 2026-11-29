@@ -2,7 +2,7 @@ import { FlatList, Text, View, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AccountSwitcher } from "../../src/components/AccountSwitcher";
 import { C, money, signed } from "../../src/theme";
-import { useAccount } from "../../src/lib/useAccount";
+import { useAccount } from "../../src/lib/accounts";
 
 export default function History() {
   const { acc } = useAccount();

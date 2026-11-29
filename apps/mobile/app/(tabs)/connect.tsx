@@ -7,7 +7,7 @@ import * as Crypto from "expo-crypto";
 import { C } from "../../src/theme";
 import { auth, db, FB } from "../../src/lib/firebase";
 import { errMsg } from "../../src/lib/errors";
-import { Acc, accName, useAccount } from "../../src/lib/useAccount";
+import { Acc, accName, useAccount } from "../../src/lib/accounts";
 
 const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const makeCode = () => Array.from(Crypto.getRandomBytes(8), (b) => A[b % 32]).join("");

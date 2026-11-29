@@ -6,7 +6,7 @@ import { AccountSwitcher } from "../../src/components/AccountSwitcher";
 import { C } from "../../src/theme";
 import { db } from "../../src/lib/firebase";
 import { errMsg } from "../../src/lib/errors";
-import { useAccount } from "../../src/lib/useAccount";
+import { useAccount } from "../../src/lib/accounts";
 
 const F = [["maxDailyLossPct", "Batas rugi harian (%)", 0.5, 5], ["maxLot", "Lot maksimum per posisi", 0.01, 5], ["maxPositions", "Posisi terbuka maksimum", 1, 10]] as const;
 

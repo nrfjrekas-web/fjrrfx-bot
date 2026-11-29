@@ -28,3 +28,5 @@ export default function Layout() {
     </>
   );
 }
+
+export { ErrorScreen as ErrorBoundary } from "../src/components/ErrorScreen";

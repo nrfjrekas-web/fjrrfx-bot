@@ -1,7 +1,7 @@
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { C } from "../../src/theme";
-import { AccountProvider } from "../../src/lib/useAccount";
+import { AccountProvider } from "../../src/lib/accounts";
 
 const T = [["index", "Dashboard", "speedometer"], ["history", "Riwayat", "time"], ["notif", "Notifikasi", "notifications"], ["risk", "Risiko", "shield-checkmark"], ["connect", "Hubungkan", "link"]] as const;
 
@@ -14,3 +14,5 @@ export default function TabsLayout() {
     </AccountProvider>
   );
 }
+
+export { ErrorScreen as ErrorBoundary } from "../../src/components/ErrorScreen";

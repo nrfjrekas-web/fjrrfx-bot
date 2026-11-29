@@ -1,6 +1,6 @@
 import { Pressable, ScrollView, Text, View, StyleSheet } from "react-native";
 import { C, money } from "../theme";
-import { accName, useAccount } from "../lib/useAccount";
+import { accName, useAccount } from "../lib/accounts";
 
 const COLOR: Record<string, string> = { armed: C.ok, paused: C.wn, risk_stopped: C.er };
 

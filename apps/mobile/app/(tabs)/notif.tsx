@@ -5,7 +5,7 @@ import { collection, doc, limit, onSnapshot, orderBy, query, updateDoc, where } 
 import { auth, db } from "../../src/lib/firebase";
 import { errMsg } from "../../src/lib/errors";
 import { AccountSwitcher } from "../../src/components/AccountSwitcher";
-import { accName, useAccount } from "../../src/lib/useAccount";
+import { accName, useAccount } from "../../src/lib/accounts";
 import { C } from "../../src/theme";
 
 const KINDS = [["open", "Posisi dibuka"], ["close", "Posisi ditutup (profit/loss)"], ["daily", "Ringkasan P/L harian"], ["risk", "Batas rugi tercapai"], ["system", "Info sistem"]] as const;
