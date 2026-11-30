@@ -4,7 +4,7 @@ import Svg, { Line, Rect } from "react-native-svg";
 import { C, money, signed } from "../../src/theme";
 import { Screen } from "../../src/components/Screen";
 import { AccountSwitcher } from "../../src/components/AccountSwitcher";
-import { Chips, GradBtn, Ico, glass } from "../../src/components/ui";
+import { Dropdown, GradBtn, Ico, glass } from "../../src/components/ui";
 import { accName, useAccount } from "../../src/lib/accounts";
 
 type P = "today" | "7d" | "30d" | "all";
@@ -35,12 +35,14 @@ export default function Laporan() {
         ListHeaderComponent={<View style={{ gap: 12, marginBottom: 12 }}>
           <Text style={s.h}>Laporan{acc ? ` · ${accName(acc)}` : ""}</Text>
           <AccountSwitcher />
-          <Chips<P> value={p} onChange={setP} options={[["today", "Hari ini"], ["7d", "7 hari"], ["30d", "30 hari"], ["all", "Semua"]]} />
-          <Chips<string> value={sym} onChange={setSym} options={syms.map((x) => [x, x === "all" ? "Semua pair" : x] as [string, string])} />
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <View style={{ flex: 1 }}><Chips<"all" | "BUY" | "SELL"> value={side} onChange={setSide} options={[["all", "Semua arah"], ["BUY", "BUY"], ["SELL", "SELL"]]} /></View>
+          <View style={s.fr}>
+            <Dropdown<P> label="Periode" value={p} onChange={setP} options={[["today", "Hari ini"], ["7d", "7 hari terakhir"], ["30d", "30 hari terakhir"], ["all", "Semua data"]]} />
+            <Dropdown<string> label="Pair" value={sym} onChange={setSym} options={syms.map((x) => [x, x === "all" ? "Semua pair" : x] as [string, string])} />
           </View>
-          <Chips<"all" | "profit" | "loss"> value={res} onChange={setRes} options={[["all", "Semua hasil"], ["profit", "Profit"], ["loss", "Loss"]]} />
+          <View style={s.fr}>
+            <Dropdown<"all" | "BUY" | "SELL"> label="Arah" value={side} onChange={setSide} options={[["all", "Semua arah"], ["BUY", "BUY"], ["SELL", "SELL"]]} />
+            <Dropdown<"all" | "profit" | "loss"> label="Hasil" value={res} onChange={setRes} options={[["all", "Semua hasil"], ["profit", "Profit"], ["loss", "Loss"]]} />
+          </View>
           <View style={[s.hero, glass, { borderColor: (net >= 0 ? C.ok : C.er) + "88" }]}>
             <View style={s.rowC}><Ico name={net >= 0 ? "trending-up" : "trending-down"} color={net >= 0 ? C.ok : C.er} size={18} /><Text style={s.mu}>Hasil bersih periode ini</Text></View>
             <Text style={[s.big, { color: net >= 0 ? C.ok : C.er }]}>{signed(net)}</Text>
@@ -80,7 +82,7 @@ export default function Laporan() {
 }
 const s = StyleSheet.create({
   h: { color: C.tx, fontSize: 24, fontWeight: "900" }, mu: { color: C.mu, fontSize: 12.5 }, tx: { color: C.tx, fontWeight: "800", fontSize: 15 },
-  hero: { padding: 16, gap: 4 }, big: { fontSize: 40, fontWeight: "900", fontVariant: ["tabular-nums"], letterSpacing: -1 }, rowC: { flexDirection: "row", alignItems: "center", gap: 8 }, rowB: { flexDirection: "row", justifyContent: "space-between" },
+  fr: { flexDirection: "row", gap: 10 }, hero: { padding: 16, gap: 4 }, big: { fontSize: 40, fontWeight: "900", fontVariant: ["tabular-nums"], letterSpacing: -1 }, rowC: { flexDirection: "row", alignItems: "center", gap: 8 }, rowB: { flexDirection: "row", justifyContent: "space-between" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 }, stat: { width: "31.5%", flexGrow: 1, padding: 12, gap: 2 }, val: { fontSize: 16, fontWeight: "900", fontVariant: ["tabular-nums"] },
   card: { padding: 14, gap: 8 }, tag: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
   li: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 11, borderTopWidth: 1, borderTopColor: C.line },

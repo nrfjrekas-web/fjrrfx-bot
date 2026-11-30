@@ -1,5 +1,5 @@
-import { useRef } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useRef, useState } from "react";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
 import { C } from "../theme";
@@ -39,8 +39,8 @@ export function Ico({ name, color = C.hi, size = 18 }: { name: IconName; color?:
   return <View style={{ width: size + 14, height: size + 14, borderRadius: (size + 14) / 2, backgroundColor: color + "1F", alignItems: "center", justifyContent: "center" }}><Ionicons name={name} size={size} color={color} /></View>;
 }
 
-// Kartu kaca dengan tepi neon.
-export const glass = { backgroundColor: "#0A1F1DCC", borderRadius: 22, borderWidth: 1, borderColor: C.hi + "40", shadowColor: C.hi, shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 5 } as const;
+// Kartu dengan tepi neon. Latar SOLID: latar transparan + bayangan Android menimbulkan kotak hitam di dalam kartu.
+export const glass = { backgroundColor: "#0A1F1D", borderRadius: 22, borderWidth: 1, borderColor: C.hi + "55", shadowColor: C.hi, shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 5 } as const;
 
 export function Chips<T extends string>({ options, value, onChange }: { options: [T, string][]; value: T; onChange: (v: T) => void }) {
   return (
@@ -52,5 +52,36 @@ export function Chips<T extends string>({ options, value, onChange }: { options:
         </Pressable>
       ))}
     </ScrollView>
+  );
+}
+
+// Pilihan dropdown (daftar muncul di tengah layar).
+export function Dropdown<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  const [open, setOpen] = useState(false);
+  const cur = options.find(([v]) => v === value)?.[1] ?? "";
+  return (
+    <>
+      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`${label}: ${cur}`}
+        style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#0A1F1D", borderRadius: 16, borderWidth: 1, borderColor: C.hi + "55", paddingVertical: 10, paddingHorizontal: 14 }}>
+        <View style={{ flex: 1 }}><Text style={{ color: C.mu, fontSize: 11 }}>{label}</Text><Text style={{ color: C.tx, fontWeight: "800", fontSize: 14 }} numberOfLines={1}>{cur}</Text></View>
+        <Ionicons name="chevron-down" size={18} color={C.hi} />
+      </Pressable>
+      <Modal transparent animationType="fade" visible={open} onRequestClose={() => setOpen(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: "#000000B3", justifyContent: "center", padding: 28 }} onPress={() => setOpen(false)}>
+          <Pressable onPress={() => {}} style={{ backgroundColor: "#0A1F1D", borderRadius: 22, borderWidth: 1, borderColor: C.hi + "88", padding: 8, maxHeight: "70%" }}>
+            <Text style={{ color: C.mu, fontWeight: "800", padding: 12 }}>{label}</Text>
+            <ScrollView>
+              {options.map(([v, l]) => (
+                <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: v === value }} onPress={() => { onChange(v); setOpen(false); }}
+                  style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 14, paddingHorizontal: 14, borderRadius: 14, backgroundColor: v === value ? C.hi + "22" : "transparent" }}>
+                  <Text style={{ color: v === value ? C.hi : C.tx, fontWeight: "800", fontSize: 15 }}>{l}</Text>
+                  {v === value && <Ionicons name="checkmark-circle" size={20} color={C.hi} />}
+                </Pressable>
+              ))}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </>
   );
 }
