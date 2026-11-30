@@ -8,9 +8,9 @@ service cloud.firestore {
              get(/databases/$(db)/documents/users/$(request.auth.uid)).data.riskAcceptedAt != null;
     }
     function riskOk(r) {
-      return r.maxDailyLossPct is number && r.maxDailyLossPct >= 0.5 && r.maxDailyLossPct <= 5
-          && r.maxLot is number && r.maxLot >= 0.01 && r.maxLot <= 5
-          && r.maxPositions is number && r.maxPositions >= 1 && r.maxPositions <= 10;
+      return r.maxDailyLossPct is number && r.maxDailyLossPct >= 0.1 && r.maxDailyLossPct <= 100
+          && r.maxLot is number && r.maxLot >= 0.01 && r.maxLot <= 1000
+          && r.maxPositions is number && r.maxPositions >= 1 && r.maxPositions <= 500;
     }
 
     // Persetujuan risiko milik sendiri.

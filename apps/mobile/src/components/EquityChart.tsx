@@ -1,17 +1,24 @@
-import Svg, { Defs, LinearGradient, Stop, Path } from "react-native-svg";
+import { useState } from "react";
+import { View } from "react-native";
+import Svg, { Circle, Path } from "react-native-svg";
 import { C } from "../theme";
 
-export function EquityChart({ data, w = 320, h = 96 }: { data: number[]; w?: number; h?: number }) {
-  if (data.length < 2) return null;
-  const mn = Math.min(...data), r = Math.max(...data) - mn || 1;
-  const pts = data.map((v, i) => [(i / (data.length - 1)) * w, h - 8 - ((v - mn) / r) * (h - 16)]);
-  const line = pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
+// Garis equity kecil dan jelas (sparkline) untuk sesi ini.
+export function EquityChart({ data, h = 42 }: { data: number[]; h?: number }) {
+  const [w, setW] = useState(0), pad = 5, ok = data.length > 1;
+  const mn = ok ? Math.min(...data) : 0, r = ok ? Math.max(...data) - mn || 1 : 1;
+  const pts = ok ? data : [0, 0];
+  const xy = pts.map((v, i) => [pad + (i / (pts.length - 1)) * Math.max(w - pad * 2, 1), ok ? h - pad - ((v - mn) / r) * (h - pad * 2) : h / 2]);
+  const line = xy.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" "), last = xy[xy.length - 1];
   return (
-    <Svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" accessibilityLabel="Grafik equity virtual">
-      <Defs><LinearGradient id="g" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={C.hi} stopOpacity={0.35} /><Stop offset="1" stopColor={C.hi} stopOpacity={0} /></LinearGradient></Defs>
-      <Path d={`${line} L${w} ${h} L0 ${h} Z`} fill="url(#g)" />
-      <Path d={line} stroke={C.hi} strokeWidth={7} strokeOpacity={0.15} fill="none" strokeLinejoin="round" />
-      <Path d={line} stroke={C.hi} strokeWidth={2} fill="none" strokeLinejoin="round" />
-    </Svg>
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: h }} accessibilityLabel="Grafik equity sesi ini">
+      {w > 0 && (
+        <Svg width={w} height={h}>
+          <Path d={line} stroke={C.hi} strokeOpacity={0.18} strokeWidth={5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <Path d={line} stroke={C.hi} strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <Circle cx={last[0]} cy={last[1]} r={3.2} fill={C.hi} />
+        </Svg>
+      )}
+    </View>
   );
 }

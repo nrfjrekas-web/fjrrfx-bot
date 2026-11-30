@@ -21,6 +21,7 @@ input string   PairCode       = "";           // kode 8 karakter (sekali pakai)
 input string   TelegramToken  = "";           // opsional: push gratis via bot Telegram
 input string   TelegramChatId = "";           // opsional
 input int      SyncSeconds    = 10;           // jangan diturunkan (kuota gratis)
+input int    DayResetUTCOffset = 7;     // reset harian tiap 00:00 menurut zona ini (7 = WIB)
 
 //--- USER SETTINGS (STRATEGI TRAP & TRAILING)
 input group "=== USER SETTINGS ==="
@@ -50,8 +51,8 @@ string devId = "", refreshTok = "", idTok = "", ownerUid = "", handled = "";
 datetime tokExp = 0, pausedUntil = 0, lastFailOrderTime = 0;
 bool armed = false, paused = false, riskStop = false;
 bool nOpen = true, nClose = true, nDaily = true, nRisk = true, nSys = true;
-double maxLossPct = 2, maxLot = 0.1, dayStart = 0, peak = 0;
-int maxPos = 3, dayKey = -1, syncN = 0, failN = 0;
+double maxLossPct = 5, maxLot = 1.0, dayStart = 0, peak = 0;
+int maxPos = 10, dayKey = -1, syncN = 0, failN = 0;
 
 double currentLot;
 int currentStep = 0;
@@ -65,7 +66,8 @@ string Sg(double v)    { return (v > 0 ? "+" : "") + DoubleToString(v, 2); }
 string SV(string v)    { return "{\"stringValue\":\"" + v + "\"}"; }
 string DV(double v, int d = 2) { return "{\"doubleValue\":" + DoubleToString(v, d) + "}"; }
 string IV(long v)      { return "{\"integerValue\":\"" + IntegerToString(v) + "\"}"; }
-int TodayKey() { MqlDateTime t; TimeToStruct(TimeCurrent(), t); return t.year * 1000 + t.day_of_year; }
+datetime LocalNow() { return TimeGMT() + DayResetUTCOffset * 3600; }   // jam lokal pengguna
+int TodayKey() { MqlDateTime t; TimeToStruct(LocalNow(), t); return t.year * 1000 + t.day_of_year; }
 
 int VolumeDigits(double step)
 {
@@ -234,7 +236,8 @@ void FlushEvents()
 //--- risiko & hari ----------------------------------------------------
 void DailySummary()
 {
-   datetime end = StringToTime(TimeToString(TimeCurrent(), TIME_DATE)), from = end - 86400;
+   long ln = (long)LocalNow(), mid = ln - (ln % 86400);   // 00:00 lokal
+   datetime end = (datetime)(mid - (long)DayResetUTCOffset * 3600 + (long)(TimeTradeServer() - TimeGMT())), from = end - 86400;
    if(!HistorySelect(from, end)) return;
    double pl = 0; int n = 0;
    for(int i = 0; i < HistoryDealsTotal(); i++)
@@ -265,8 +268,8 @@ void Guard()
    if(dayStart > 0 && dayStart - eq >= dayStart * maxLossPct / 100.0)
    {
       CloseAll(); armed = false; paused = false; riskStop = true; GlobalVariableSet("fjrrfx_rs", 1);
-      Push("risk" + IntegerToString(dayKey), "risk", "Batas rugi harian tercapai", "Semua posisi ditutup dan EA dikunci sampai besok.");
-      Print("BATAS RUGI HARIAN TERCAPAI: semua posisi ditutup, EA dinonaktifkan sampai besok."); return;
+      Push("risk" + IntegerToString(dayKey), "risk", "Batas rugi harian tercapai", "Semua posisi ditutup dan EA dikunci sampai pukul 00:00. Setelah itu bisa diaktifkan lagi.");
+      Print("BATAS RUGI HARIAN TERCAPAI: semua posisi ditutup, EA dikunci sampai pukul 00:00."); return;
    }
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {
@@ -597,9 +600,9 @@ void Sync()
    int r = StringFind(out, "\"risk\"");
    if(r >= 0)
    {
-      double v = StringToDouble(FVal(out, "maxDailyLossPct", r)); if(v >= 0.5 && v <= 5) maxLossPct = v;
-      v = StringToDouble(FVal(out, "maxLot", r)); if(v >= 0.01 && v <= 5) maxLot = v;
-      int m = (int)StringToInteger(FVal(out, "maxPositions", r)); if(m >= 1 && m <= 10) maxPos = m;
+      double v = StringToDouble(FVal(out, "maxDailyLossPct", r)); if(v >= 0.1 && v <= 100) maxLossPct = v;
+      v = StringToDouble(FVal(out, "maxLot", r)); if(v >= 0.01 && v <= 1000) maxLot = v;
+      int m = (int)StringToInteger(FVal(out, "maxPositions", r)); if(m >= 1 && m <= 500) maxPos = m;
    }
    int n = StringFind(out, "\"notif\"");
    if(n >= 0) { nOpen = FVal(out, "open", n) != "false"; nClose = FVal(out, "close", n) != "false"; nDaily = FVal(out, "daily", n) != "false"; nRisk = FVal(out, "risk", n) != "false"; nSys = FVal(out, "system", n) != "false"; }
@@ -635,7 +638,7 @@ bool Pair()
    ownerUid = FVal(out, "ownerUid"); if(ownerUid == "") return false;
    string ownerEmail = FVal(out, "ownerEmail");
    string notif = "{\"mapValue\":{\"fields\":{\"open\":{\"booleanValue\":true},\"close\":{\"booleanValue\":true},\"daily\":{\"booleanValue\":true},\"risk\":{\"booleanValue\":true},\"system\":{\"booleanValue\":true}}}}";
-   string risk = "{\"mapValue\":{\"fields\":{\"maxDailyLossPct\":" + DV(2) + ",\"maxLot\":" + DV(0.1) + ",\"maxPositions\":" + IV(3) + "}}}";
+   string risk = "{\"mapValue\":{\"fields\":{\"maxDailyLossPct\":" + DV(5) + ",\"maxLot\":" + DV(1.0) + ",\"maxPositions\":" + IV(10) + "}}}";
    string f = "\"ownerUid\":" + SV(ownerUid) + (ownerEmail != "" ? ",\"ownerEmail\":" + SV(ownerEmail) : "") + ",\"pairingCode\":" + SV(PairCode) + ",\"state\":" + SV("stopped") + ",\"risk\":" + risk + ",\"notif\":" + notif +
               ",\"balance\":" + DV(0) + ",\"equity\":" + DV(0) + ",\"floating\":" + DV(0) + ",\"dayStartEquity\":" + DV(0) + ",\"peakEquity\":" + DV(0) + ",\"positions\":{\"arrayValue\":{}}" +
               ",\"login\":" + IV(AccountInfoInteger(ACCOUNT_LOGIN)) + ",\"server\":" + SV(AccountInfoString(ACCOUNT_SERVER));

@@ -49,3 +49,8 @@ Hanya tautan https yang dibuka. Banner dimuat sekali per sesi aplikasi; perubaha
 
 ## 11. Melacak kode pairing
 Firebase > Firestore > koleksi `pairings`: ID dokumen = kode. Isi: ownerUid, ownerEmail (pemilik kode), used (true setelah dipakai), deviceUid, login, server, claimedAt. Akun yang terbentuk ada di koleksi `accounts` (ownerUid, ownerEmail). Kode 8 karakter acak sengaja dipilih (bukan 6 angka) agar tidak mudah ditebak.
+
+## 12. Batas risiko, reset harian, dan EA offline
+- Batas rugi harian (0,1-100%), lot maksimum (0,01-1000), dan posisi maksimum (1-500) diatur sendiri oleh pengguna di tab Risiko. Default akun baru: 5%, 1,0 lot, 10 posisi. Batas dari broker tetap berlaku.
+- "Rugi hari ini" kembali 0 dan kunci batas rugi dibuka otomatis tiap pukul 00:00. Zona waktunya diatur lewat input EA `DayResetUTCOffset` (7 = WIB). EA tidak aktif sendiri: setelah reset, tekan Aktifkan EA.
+- EA tidak mengirim sinyal lebih dari 30 detik: dashboard menampilkan "EA Offline - cek VPS/MT5 Kamu" dengan tombol Cara perbaiki.

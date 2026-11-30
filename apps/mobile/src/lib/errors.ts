@@ -3,7 +3,7 @@ export function errMsg(e: any): string {
   const c = String(e?.code ?? e?.message ?? "");
   if (c.includes("permission-denied")) return "Akses ditolak database. Pastikan aturan terbaru sudah di-deploy (GitHub Actions › Deploy Firebase) dan pernyataan risiko sudah disetujui.";
   if (c.includes("unavailable") || c.includes("network")) return "Tidak ada koneksi internet. Coba lagi.";
-  if (c.includes("EA_OFFLINE")) return "EA tidak terhubung. Tutup posisi langsung di MetaTrader 5 bila perlu.";
+  if (c.includes("EA_OFFLINE")) return "EA Offline - cek VPS/MT5 Kamu. Tutup posisi langsung di MetaTrader 5 bila perlu.";
   if (c.includes("DENIED")) return "Izin notifikasi ditolak. Aktifkan dari pengaturan HP lalu coba lagi.";
   if (c.includes("NO_PROJECT_ID") || c.includes("FirebaseApp") || c.includes("google-services")) return "Notifikasi HP belum dikonfigurasi di APK ini. Build ulang dengan secret GOOGLE_SERVICES_JSON dan EXPO_PROJECT_ID (lihat PASANG.md).";
   if (c.includes("unauthenticated") || c.includes("user-token-expired")) return "Sesi habis. Keluar lalu masuk lagi.";

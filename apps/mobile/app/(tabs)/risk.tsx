@@ -8,7 +8,7 @@ import { db } from "../../src/lib/firebase";
 import { errMsg } from "../../src/lib/errors";
 import { useAccount } from "../../src/lib/accounts";
 
-const F = [["maxDailyLossPct", "Batas rugi harian (%)", 0.5, 5], ["maxLot", "Lot maksimum per posisi", 0.01, 5], ["maxPositions", "Posisi terbuka maksimum", 1, 10]] as const;
+const F = [["maxDailyLossPct", "Batas rugi harian (%)", 0.1, 100], ["maxLot", "Lot maksimum per posisi", 0.01, 1000], ["maxPositions", "Posisi terbuka maksimum", 1, 500]] as const;
 
 export default function Risk() {
   const { acc } = useAccount();
@@ -26,12 +26,13 @@ export default function Risk() {
       <View style={{ padding: 16, gap: 10 }}>
         <AccountSwitcher />
         <Text style={s.h}>Batas risiko</Text>
-        <Text style={s.mu}>Dijaga langsung oleh EA di terminal Anda. Batas rugi menutup semua posisi dan mengunci EA sampai hari berikutnya.</Text>
+        <Text style={s.mu}>Anda sendiri yang menentukan batasnya sesuai modal. Dijaga langsung oleh EA di terminal Anda. Saat batas rugi harian tercapai, semua posisi ditutup dan EA terkunci sampai pukul 00:00; setelah itu angka rugi hari ini kembali 0 dan EA bisa diaktifkan lagi.</Text>
         {F.map(([k, label, a, b]) => (
           <View key={k}><Text style={s.mu}>{label} ({a} – {b})</Text>
             <TextInput style={s.in} keyboardType="decimal-pad" value={v[k] ?? ""} onChangeText={(t) => { setOk(false); setV({ ...v, [k]: t.replace(",", ".") }); }} /></View>
         ))}
         {bad && <Text style={{ color: C.er }} accessibilityRole="alert">{bad[1]} harus antara {bad[2]} dan {bad[3]}.</Text>}
+        {!bad && (Number(v.maxDailyLossPct) > 10 || Number(v.maxLot) > 5) && <Text style={{ color: C.wn }}>Batas yang tinggi berarti potensi kerugian lebih besar. Pastikan sesuai modal Anda.</Text>}
         {!!msg && <Text style={{ color: C.er }} accessibilityRole="alert">{msg}</Text>}
         {ok && <Text style={{ color: C.ok }}>Tersimpan. EA memakai batas baru dalam sekitar 10 detik.</Text>}
         <Pressable style={[s.btn, bad && { opacity: 0.35 }]} disabled={!!bad} onPress={save}><Text style={s.btnT}>Simpan batas risiko</Text></Pressable>
