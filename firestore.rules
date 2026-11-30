@@ -73,6 +73,9 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['ownerUid', 'accountId', 'kind', 'title', 'body', 'createdAt']);
     }
 
+    // Banner promosi/iklan: dibaca semua pengguna yang login, diubah hanya lewat Firebase Console.
+    match /banners/{id} { allow read: if signedIn(); allow write: if false; }
+
     match /{document=**} { allow read, write: if false; }
   }
 }
