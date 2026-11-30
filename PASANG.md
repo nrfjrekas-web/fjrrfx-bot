@@ -28,7 +28,7 @@ Ubah tampilan/logika, push ke main: workflow OTA Update terbit otomatis. Perubah
 ## 7. EA di MT5
 1. Pakai `ea/FjrrFX-BOT.mq5` (EA gabungan) atau `ea/FjrrFX_Bridge.mq5` (hanya remote + pengaman). Compile (F7).
 2. Allow WebRequest: https://identitytoolkit.googleapis.com , https://securetoken.googleapis.com , https://firestore.googleapis.com , https://exp.host (+ https://api.telegram.org bila Telegram).
-3. Aplikasi > Hubungkan > Buat kode pairing. Isi ProjectId, ApiKey, PairCode di EA. Kosongkan PairCode setelah "Terhubung".
+3. Aplikasi > Hubungkan > Buat kode pairing > Salin. Di EA isi hanya PairCode (ProjectId dan ApiKey sudah tertanam). Kode sekali pakai, berlaku 10 menit. Kosongkan PairCode setelah "Terhubung".
 
 ## 8. Banyak akun MT5
 Satu EA di satu terminal MT5 = satu akun. Untuk akun lain: pasang MT5 terpisah (instalasi/folder data berbeda), login ke akun itu, pasang EA, buat kode baru di aplikasi. Di dashboard ketuk chip akun di bagian atas untuk berpindah (Dashboard, Riwayat, Risiko, Notifikasi). Beri nama akun di tab Hubungkan. Batas risiko diatur per akun. Jika terminal berganti login ke akun lain, EA meminta pairing baru.
@@ -46,3 +46,6 @@ Koleksi Firestore `banners` (kelola di Firebase Console > Firestore Database; ti
 - active (boolean, true = tampil), order (number, kecil tampil dulu)
 - placement (string: all / dashboard / laporan), startAt dan endAt (timestamp, opsional untuk jadwal tayang)
 Hanya tautan https yang dibuka. Banner dimuat sekali per sesi aplikasi; perubahan terlihat setelah aplikasi dibuka ulang. Jalankan Deploy Firebase agar aturan `banners` aktif.
+
+## 11. Melacak kode pairing
+Firebase > Firestore > koleksi `pairings`: ID dokumen = kode. Isi: ownerUid, ownerEmail (pemilik kode), used (true setelah dipakai), deviceUid, login, server, claimedAt. Akun yang terbentuk ada di koleksi `accounts` (ownerUid, ownerEmail). Kode 8 karakter acak sengaja dipilih (bukan 6 angka) agar tidak mudah ditebak.

@@ -15,8 +15,8 @@
 #include <Trade\Trade.mqh>
 
 //--- INPUT KONEKSI APLIKASI FJRR-FX (URUTAN DIPERTAHANKAN)
-input string   ProjectId      = "fjrrfx-bot"; // dari aplikasi, tab Hubungkan
-input string   ApiKey         = "";           // dari aplikasi, tab Hubungkan
+const string ProjectId = "fjrrfx-bot";   // tertanam: pengguna cukup mengisi PairCode
+const string ApiKey    = "AIzaSyCLuyrnQ1NqrHfYn_fu7POHAFU9_Bjqk1w";   // kunci web Firebase (bersifat publik)
 input string   PairCode       = "";           // kode 8 karakter (sekali pakai)
 input string   TelegramToken  = "";           // opsional: push gratis via bot Telegram
 input string   TelegramChatId = "";           // opsional
@@ -42,6 +42,7 @@ input int      InpMagic       = 999891;
 struct Ev { string id; string kind; string title; string body; };
 string pushToks[];
 string nick = "";
+string lastCode = "";
 CTrade trade;
 Ev evq[];
 
@@ -134,7 +135,7 @@ string FVal(string j, string k, int from = 0)
 void SaveCfg()
 {
    int f = FileOpen("fjrrfx.cfg", FILE_WRITE | FILE_TXT | FILE_ANSI);
-   if(f != INVALID_HANDLE) { FileWriteString(f, devId + "|" + refreshTok + "|" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN))); FileClose(f); }
+   if(f != INVALID_HANDLE) { FileWriteString(f, devId + "|" + refreshTok + "|" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + "|" + PairCode); FileClose(f); }
 }
 void LoadCfg()
 {
@@ -145,6 +146,7 @@ void LoadCfg()
    if(n >= 3 && StringToInteger(p[2]) != AccountInfoInteger(ACCOUNT_LOGIN))
    { Print("Terminal ini login ke akun lain. Buat kode pairing baru untuk akun ini."); GlobalVariablesDeleteAll("fjrrfx_"); return; }
    devId = p[0]; refreshTok = p[1];
+   if(n >= 4) lastCode = p[3];
 }
 bool SignUp()
 {
@@ -566,9 +568,10 @@ string PosJson()
 }
 string HistJson()
 {
-   if(!HistorySelect(TimeCurrent() - 7 * 86400, TimeCurrent() + 60)) return "";
+   if(!HistorySelect(TimeCurrent() - 30 * 86400, TimeCurrent() + 60)) return "";
    string a = ""; int c = 0;
-   for(int i = HistoryDealsTotal() - 1; i >= 0 && c < 30; i--)
+   long off = (long)(TimeTradeServer() - TimeGMT());   // waktu deal dikirim sebagai UTC
+   for(int i = HistoryDealsTotal() - 1; i >= 0 && c < 100; i--)
    {
       ulong t = HistoryDealGetTicket(i); if(t == 0) continue;
       long e = HistoryDealGetInteger(t, DEAL_ENTRY), ty = HistoryDealGetInteger(t, DEAL_TYPE);
@@ -576,7 +579,7 @@ string HistJson()
       if(c > 0) a += ",";
       a += "{\"mapValue\":{\"fields\":{\"t\":" + SV(IntegerToString(t)) + ",\"y\":" + SV(HistoryDealGetString(t, DEAL_SYMBOL)) + ",\"k\":" + SV(ty == DEAL_TYPE_SELL ? "BUY" : "SELL") +
            ",\"v\":" + DV(HistoryDealGetDouble(t, DEAL_VOLUME)) + ",\"c\":" + DV(HistoryDealGetDouble(t, DEAL_PRICE), 5) +
-           ",\"pl\":" + DV(HistoryDealGetDouble(t, DEAL_PROFIT) + HistoryDealGetDouble(t, DEAL_SWAP) + HistoryDealGetDouble(t, DEAL_COMMISSION)) + ",\"at\":" + IV((long)HistoryDealGetInteger(t, DEAL_TIME)) + "}}}";
+           ",\"pl\":" + DV(HistoryDealGetDouble(t, DEAL_PROFIT) + HistoryDealGetDouble(t, DEAL_SWAP) + HistoryDealGetDouble(t, DEAL_COMMISSION)) + ",\"at\":" + IV((long)HistoryDealGetInteger(t, DEAL_TIME) - off) + "}}}";
       c++;
    }
    return "{\"arrayValue\":{" + (a == "" ? "" : "\"values\":[" + a + "]") + "}}";
@@ -624,15 +627,16 @@ bool Pair()
    if(devId == "" && !SignUp()) return false;
    if(!EnsureToken()) { idTok = ""; }
    string claim = "{\"update\":{\"name\":\"" + Nm("pairings/" + PairCode) + "\",\"fields\":{\"deviceUid\":" + SV(devId) + ",\"used\":{\"booleanValue\":true},\"login\":" + IV(AccountInfoInteger(ACCOUNT_LOGIN)) + ",\"server\":" + SV(AccountInfoString(ACCOUNT_SERVER)) +
-                  "}},\"updateMask\":{\"fieldPaths\":[\"deviceUid\",\"used\",\"login\",\"server\"]},\"currentDocument\":{\"exists\":true}}";
+                  "}},\"updateMask\":{\"fieldPaths\":[\"deviceUid\",\"used\",\"login\",\"server\"]},\"updateTransforms\":[{\"fieldPath\":\"claimedAt\",\"setToServerValue\":\"REQUEST_TIME\"}],\"currentDocument\":{\"exists\":true}}";
    int c = Commit(claim, out);
    if(c != 200) { Print("Kode pairing ditolak/kedaluwarsa/sudah dipakai (HTTP ", c, "). Buat kode baru di aplikasi. ", out); return false; }
    c = Http("GET", DB() + "/pairings/" + PairCode, JH(), "", out);
    if(c != 200) return false;
    ownerUid = FVal(out, "ownerUid"); if(ownerUid == "") return false;
+   string ownerEmail = FVal(out, "ownerEmail");
    string notif = "{\"mapValue\":{\"fields\":{\"open\":{\"booleanValue\":true},\"close\":{\"booleanValue\":true},\"daily\":{\"booleanValue\":true},\"risk\":{\"booleanValue\":true},\"system\":{\"booleanValue\":true}}}}";
    string risk = "{\"mapValue\":{\"fields\":{\"maxDailyLossPct\":" + DV(2) + ",\"maxLot\":" + DV(0.1) + ",\"maxPositions\":" + IV(3) + "}}}";
-   string f = "\"ownerUid\":" + SV(ownerUid) + ",\"pairingCode\":" + SV(PairCode) + ",\"state\":" + SV("stopped") + ",\"risk\":" + risk + ",\"notif\":" + notif +
+   string f = "\"ownerUid\":" + SV(ownerUid) + (ownerEmail != "" ? ",\"ownerEmail\":" + SV(ownerEmail) : "") + ",\"pairingCode\":" + SV(PairCode) + ",\"state\":" + SV("stopped") + ",\"risk\":" + risk + ",\"notif\":" + notif +
               ",\"balance\":" + DV(0) + ",\"equity\":" + DV(0) + ",\"floating\":" + DV(0) + ",\"dayStartEquity\":" + DV(0) + ",\"peakEquity\":" + DV(0) + ",\"positions\":{\"arrayValue\":{}}" +
               ",\"login\":" + IV(AccountInfoInteger(ACCOUNT_LOGIN)) + ",\"server\":" + SV(AccountInfoString(ACCOUNT_SERVER));
    string create = "{\"update\":{\"name\":\"" + Nm("accounts/" + devId) + "\",\"fields\":{" + f + "}},\"updateTransforms\":[{\"fieldPath\":\"pairedAt\",\"setToServerValue\":\"REQUEST_TIME\"},{\"fieldPath\":\"lastHeartbeatAt\",\"setToServerValue\":\"REQUEST_TIME\"}],\"currentDocument\":{\"exists\":false}}";
@@ -664,7 +668,6 @@ void OnTradeTransaction(const MqlTradeTransaction &t, const MqlTradeRequest &rq,
 int OnInit()
 {
    if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)) Print("PERINGATAN: AutoTrading mati.");
-   if(ApiKey == "") Print("Isi input ApiKey (lihat tab Hubungkan di aplikasi).");
 
    trade.SetExpertMagicNumber(InpMagic);
    trade.SetDeviationInPoints(InpSlippage);
@@ -678,7 +681,10 @@ int OnInit()
    if(GlobalVariableCheck("fjrrfx_day") && (int)GlobalVariableGet("fjrrfx_day") == TodayKey())
    { dayKey = TodayKey(); dayStart = GlobalVariableGet("fjrrfx_ds"); riskStop = GlobalVariableGet("fjrrfx_rs") > 0; }
    DayRoll();
+   if(PairCode != "" && PairCode != lastCode && devId != "")
+   { Print("PairCode baru terdeteksi: EA disambungkan ulang dengan kode ini."); devId = ""; refreshTok = ""; idTok = ""; }
    if(devId == "") Pair();
+   else if(PairCode != "") Print("EA sudah terhubung ke aplikasi (akun ", AccountInfoInteger(ACCOUNT_LOGIN), "). PairCode sama dengan sebelumnya, diabaikan. Kosongkan PairCode.");
    UpdateDashboard();
    EventSetTimer(SyncSeconds);
    return INIT_SUCCEEDED;

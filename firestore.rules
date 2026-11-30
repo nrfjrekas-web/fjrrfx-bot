@@ -27,11 +27,13 @@ service cloud.firestore {
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.used == false && request.resource.data.deviceUid == null
         && request.resource.data.expiresAt < request.time + duration.value(15, 'm')
-        && request.resource.data.keys().hasOnly(['ownerUid', 'used', 'deviceUid', 'expiresAt', 'createdAt']);
+        && request.resource.data.ownerEmail == request.auth.token.email
+        && request.resource.data.keys().hasOnly(['ownerUid', 'ownerEmail', 'used', 'deviceUid', 'expiresAt', 'createdAt']);
       allow update: if signedIn() && resource.data.used == false && resource.data.deviceUid == null
         && resource.data.expiresAt > request.time
         && request.resource.data.deviceUid == request.auth.uid && request.resource.data.used == true
-        && keysOnly(['deviceUid', 'used', 'login', 'server']);
+        && keysOnly(['deviceUid', 'used', 'login', 'server', 'claimedAt'])
+        && (!('claimedAt' in request.resource.data) || request.resource.data.claimedAt == request.time);
     }
 
     // Akun trading: id dokumen = uid perangkat (EA). Pemilik hanya boleh ubah risk/notif.
@@ -40,6 +42,7 @@ service cloud.firestore {
       allow create: if signedIn() && request.auth.uid == id
         && get(/databases/$(db)/documents/pairings/$(request.resource.data.pairingCode)).data.deviceUid == id
         && get(/databases/$(db)/documents/pairings/$(request.resource.data.pairingCode)).data.ownerUid == request.resource.data.ownerUid
+        && (!('ownerEmail' in request.resource.data) || request.resource.data.ownerEmail == get(/databases/$(db)/documents/pairings/$(request.resource.data.pairingCode)).data.ownerEmail)
         && request.resource.data.state == 'stopped' && riskOk(request.resource.data.risk);
       allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
         && keysOnly(['risk', 'notif', 'pushTokens', 'nickname']) && riskOk(request.resource.data.risk)
