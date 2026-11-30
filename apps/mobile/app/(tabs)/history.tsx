@@ -3,6 +3,7 @@ import { FlatList, Share, Text, View, StyleSheet } from "react-native";
 import Svg, { Line, Rect } from "react-native-svg";
 import { C, money, signed } from "../../src/theme";
 import { Screen } from "../../src/components/Screen";
+import { PromoBanner } from "../../src/components/PromoBanner";
 import { AccountSwitcher } from "../../src/components/AccountSwitcher";
 import { Dropdown, GradBtn, Ico, glass } from "../../src/components/ui";
 import { accName, useAccount } from "../../src/lib/accounts";
@@ -66,6 +67,7 @@ export default function Laporan() {
             </View>
           )}
           <GradBtn t="Bagikan laporan (CSV)" icon="share-social-outline" tone="ghost" off={!L.length} onPress={share} />
+          <PromoBanner place="laporan" />
           <Text style={s.mu}>Data dari EA: 30 hari terakhir, maksimal 100 transaksi tertutup.</Text>
           <Text style={[s.tx, { marginTop: 4 }]}>Transaksi ({L.length})</Text>
         </View>}

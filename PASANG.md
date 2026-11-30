@@ -38,3 +38,11 @@ Satu EA di satu terminal MT5 = satu akun. Untuk akun lain: pasang MT5 terpisah (
 
 ## Kuota gratis Firestore
 20.000 tulis dan 50.000 baca per hari. Tiap akun yang terhubung memakai sekitar 8.600 tulis dan 17.000 baca per hari (sync 10 detik), jadi paket gratis cukup untuk 2 akun aktif terus-menerus; lebih dari itu perlu paket Blaze atau SyncSeconds lebih besar (mis. 20 detik).
+
+## 10. Banner promosi / support / iklan
+Koleksi Firestore `banners` (kelola di Firebase Console > Firestore Database; tidak perlu update aplikasi). Dokumen baru, ID otomatis, field:
+- title (string, wajib), subtitle (string), cta (string, mis. "Lihat"), tag (string, mis. "Sponsor" atau "Support")
+- imageUrl (string, https), linkUrl (string, https)
+- active (boolean, true = tampil), order (number, kecil tampil dulu)
+- placement (string: all / dashboard / laporan), startAt dan endAt (timestamp, opsional untuk jadwal tayang)
+Hanya tautan https yang dibuka. Banner dimuat sekali per sesi aplikasi; perubahan terlihat setelah aplikasi dibuka ulang. Jalankan Deploy Firebase agar aturan `banners` aktif.

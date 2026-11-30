@@ -8,6 +8,7 @@ import { GradientCard } from "../../src/components/GradientCard";
 import { CandleArt } from "../../src/components/CandleArt";
 import { AccountSwitcher } from "../../src/components/AccountSwitcher";
 import { Screen } from "../../src/components/Screen";
+import { PromoBanner } from "../../src/components/PromoBanner";
 import { GradBtn, Ico, glass } from "../../src/components/ui";
 import { useAccount } from "../../src/lib/accounts";
 import { errMsg } from "../../src/lib/errors";
@@ -46,6 +47,7 @@ export default function Dashboard() {
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} showsVerticalScrollIndicator={false}>
         <FadeIn i={0}><Head right={<View style={[s.pill, { borderColor: col + "99", shadowColor: col }]}><Pulse color={col} active={st === "armed" && !offline} size={20} /><Text style={[s.pillT, { color: col }]}>{offline ? "EA offline" : LABEL[st] ?? st}</Text></View>} /></FadeIn>
         <FadeIn i={1}><AccountSwitcher /></FadeIn>
+        <FadeIn i={1}><PromoBanner place="dashboard" /></FadeIn>
         {!!msg && <FadeIn><View style={[s.note, { borderColor: C.er + "88" }]}><Ionicons name="alert-circle" size={22} color={C.er} /><Text style={[s.noteT, { color: C.er }]} accessibilityRole="alert">{msg}</Text></View></FadeIn>}
         {(offline || pending || st === "risk_stopped") && (
           <FadeIn><View style={s.note}><Ionicons name="warning" size={26} color={C.wn} /><Text style={s.noteT}>{offline ? "EA tidak mengirim sinyal lebih dari 30 detik. Data di bawah bisa usang. Batas risiko tetap dijaga EA bila MT5 menyala; tutup posisi langsung di MT5 bila perlu." : pending ? "Menunggu konfirmasi EA…" : "Batas rugi harian tercapai. EA terkunci sampai besok."}</Text></View></FadeIn>
