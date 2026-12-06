@@ -4,10 +4,12 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { auth, db } from "./firebase";
 import type { Acc } from "./accounts";
 
-// FjrrFX-BOT + AI — Google Gemini 2.5 Flash, dipanggil langsung dari aplikasi (gratis).
+// FjrrFX-BOT + AI — Google Gemini (Flash), dipanggil langsung dari aplikasi (gratis).
 // Kunci API disimpan di cloud: Firestore users/{uid}.geminiKey (hanya bisa dibaca akun itu sendiri dan
 // hanya bisa diisi lewat Firebase Console). Tidak ada di kode, GitHub, APK, maupun penyimpanan HP.
-const MODEL = "gemini-2.5-flash", STALE_MS = 15 * 60000;
+// gemini-2.5-flash sudah deprecated (Des 2026). Urutan coba: model di Firestore users/{uid}.geminiModel (opsional), lalu daftar ini.
+const MODELS = ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"], STALE_MS = 15 * 60000;
+let userModel = "", okModel = "";
 export type Arah = "BUY" | "SELL" | "WAIT";
 export type AiAnalysis = { arah: Arah; kepercayaan: number; analisa: string; entry: number; target: number; stop_loss: number; risiko: "Rendah" | "Sedang" | "Tinggi"; updatedAt: number };
 export type AiMsg = { id: string; role: "user" | "model"; text: string; createdAt: number };
@@ -16,7 +18,7 @@ export function useGeminiKey() {
   const [k, setK] = useState<string | null | undefined>();
   useEffect(() => {
     const uid = auth.currentUser?.uid; if (!uid) { setK(null); return; }
-    return onSnapshot(doc(db, "users", uid), (d) => { const v = d.data()?.geminiKey; setK(typeof v === "string" && v.trim() ? v.trim() : null); }, () => setK(null));
+    return onSnapshot(doc(db, "users", uid), (d) => { userModel = typeof d.data()?.geminiModel === "string" ? d.data()!.geminiModel.trim() : ""; const v = d.data()?.geminiKey; setK(typeof v === "string" && v.trim() ? v.trim() : null); }, () => setK(null));
   }, []);
   return k;
 }
@@ -41,15 +43,24 @@ function context(a: Acc) {
 }
 
 async function gemini(key: string, body: object): Promise<string> {
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) }).catch(() => null);
-  if (!r) throw new Error("Tidak ada koneksi internet.");
-  if (r.status === 400 || r.status === 403) throw new Error("Kunci Gemini di cloud tidak valid. Periksa field geminiKey di Firebase.");
-  if (r.status === 429) throw new Error("Kuota gratis Gemini sedang habis. Coba lagi beberapa menit lagi.");
-  if (!r.ok) throw new Error("AI sedang sibuk. Coba lagi sebentar.");
-  const j: any = await r.json().catch(() => ({}));
-  const t = (j.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("").trim();
-  if (!t) throw new Error("AI belum memberi jawaban. Coba lagi.");
-  return t;
+  const list = [...new Set([userModel, okModel, ...MODELS].filter(Boolean))];
+  let last = "AI sedang sibuk. Coba lagi sebentar.";
+  for (const m of list) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) }).catch(() => null);
+    if (!r) throw new Error("Tidak ada koneksi internet.");
+    const j: any = await r.json().catch(() => ({})), msg = String(j?.error?.message ?? "").slice(0, 140);
+    if (r.ok) {
+      const t = (j.candidates?.[0]?.content?.parts ?? []).filter((p: any) => !p.thought).map((p: any) => p.text ?? "").join("").trim();
+      if (!t) { last = "AI belum memberi jawaban. Coba lagi."; continue; }
+      okModel = m; return t;
+    }
+    if (r.status === 429) throw new Error("Kuota gratis Gemini sedang habis. Coba lagi beberapa menit lagi.");
+    if (r.status === 401 || r.status === 403 || (r.status === 400 && /api key/i.test(msg))) throw new Error("Kunci Gemini di cloud tidak valid. Periksa field geminiKey di Firebase.");
+    last = `AI gagal (kode ${r.status}${msg ? `: ${msg}` : ""})`;
+    if (r.status === 404 || r.status >= 500) continue; // model tidak tersedia / server sibuk: coba model berikutnya
+    break;
+  }
+  throw new Error(last);
 }
 
 // Analisa XAUUSD untuk kartu Dashboard. Disimpan di HP; diperbarui otomatis bila lebih dari 15 menit.
@@ -63,7 +74,7 @@ export function useAiAnalysis(acc?: Acc | null) {
     if (!marketFresh(a)) return setErr("Data pasar belum diterima dari EA. Pastikan EA FjrrFX-BOT versi terbaru aktif di MT5.");
     busyRef.current = true; setBusy(true); setErr("");
     try {
-      const t = await gemini(key, { systemInstruction: { parts: [{ text: SYS_ANALISA }] }, contents: [{ role: "user", parts: [{ text: JSON.stringify(context(a)) }] }], generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.3, maxOutputTokens: 1024, thinkingConfig: { thinkingBudget: 512 } } });
+      const t = await gemini(key, { systemInstruction: { parts: [{ text: SYS_ANALISA }] }, contents: [{ role: "user", parts: [{ text: JSON.stringify(context(a)) }] }], generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, maxOutputTokens: 4096 } });
       let j: any; try { j = JSON.parse(t); } catch { throw new Error("Jawaban AI tidak terbaca. Coba lagi."); }
       const out: AiAnalysis = { arah: ["BUY", "SELL", "WAIT"].includes(j.arah) ? j.arah : "WAIT", kepercayaan: Math.max(0, Math.min(100, Math.round(Number(j.kepercayaan) || 0))), analisa: String(j.analisa ?? "").slice(0, 700), entry: r2(Number(j.entry) || 0), target: r2(Number(j.target) || 0), stop_loss: r2(Number(j.stop_loss) || 0), risiko: ["Rendah", "Sedang", "Tinggi"].includes(j.risiko) ? j.risiko : "Sedang", updatedAt: Date.now() };
       setData(out); AsyncStorage.setItem(`fjrrfx.ai.${a.id}`, JSON.stringify(out)).catch(() => {});
@@ -91,7 +102,7 @@ export function useAiChat(acc?: Acc | null) {
     const hist = msgsRef.current.slice(-10).map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
     put([...msgsRef.current, { id: `${Date.now()}u`, role: "user", text: q, createdAt: Date.now() }]);
     try {
-      const reply = await gemini(key, { systemInstruction: { parts: [{ text: `${SYS_CHAT}\n\nKONTEKS AKUN & PASAR (JSON):\n${JSON.stringify(context(a))}` }] }, contents: [...hist, { role: "user", parts: [{ text: q }] }], generationConfig: { temperature: 0.5, maxOutputTokens: 1024, thinkingConfig: { thinkingBudget: 0 } } });
+      const reply = await gemini(key, { systemInstruction: { parts: [{ text: `${SYS_CHAT}\n\nKONTEKS AKUN & PASAR (JSON):\n${JSON.stringify(context(a))}` }] }, contents: [...hist, { role: "user", parts: [{ text: q }] }], generationConfig: { maxOutputTokens: 2048 } });
       put([...msgsRef.current, { id: `${Date.now()}m`, role: "model", text: reply.slice(0, 4000), createdAt: Date.now() }]);
     } catch (e: any) { setErr(e?.message ?? "AI gagal."); }
     busyRef.current = false; setBusy(false);

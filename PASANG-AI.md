@@ -1,6 +1,6 @@
 # FjrrFX-BOT + AI — pasang (gratis, tanpa Blaze)
 
-AI memakai Google Gemini 2.5 Flash yang dipanggil dari aplikasi. Kunci API disimpan di cloud (Firestore), bukan di kode/GitHub/APK/HP.
+AI memakai Google Gemini (model Flash terbaru; 2.5 Flash sudah deprecated) yang dipanggil dari aplikasi. Kunci API disimpan di cloud (Firestore), bukan di kode/GitHub/APK/HP.
 
 1. Buat kunci gratis di https://aistudio.google.com/apikey (tanpa kartu kredit).
 2. Simpan di cloud: Firebase Console > Firestore > koleksi `users` > dokumen dengan ID = UID akun Anda (UID juga tampil di aplikasi: Profil > AI Gemini) > tambah field `geminiKey` (string) berisi kunci. Rules sudah membuat field ini hanya terbaca oleh akun itu sendiri dan tidak bisa diubah dari aplikasi.
