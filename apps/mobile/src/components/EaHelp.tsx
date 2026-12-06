@@ -19,7 +19,7 @@ export function EaHelpModal({ visible, onClose }: { visible: boolean; onClose: (
   return (
     <Modal transparent animationType="fade" visible={visible} onRequestClose={onClose}>
       <Pressable style={{ flex: 1, backgroundColor: "#000000B3", justifyContent: "center", padding: 18 }} onPress={onClose}>
-        <Pressable onPress={() => {}} style={{ backgroundColor: "#0A1F1D", borderRadius: 24, borderWidth: 1, borderColor: C.hi + "88", padding: 16, maxHeight: "86%", gap: 12 }}>
+        <Pressable onPress={() => {}} style={{ backgroundColor: "#1A2338", borderRadius: 24, borderWidth: 1, borderColor: C.hi + "88", padding: 16, maxHeight: "86%", gap: 12 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <Ionicons name="construct-outline" size={24} color={C.hi} />
             <Text style={{ color: C.tx, fontWeight: "900", fontSize: 18, flex: 1 }}>Cara memperbaiki EA offline</Text>

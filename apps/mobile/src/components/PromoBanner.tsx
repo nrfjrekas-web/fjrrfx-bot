@@ -41,7 +41,7 @@ export function PromoBanner({ place }: { place: "dashboard" | "laporan" }) {
   );
 }
 const s = StyleSheet.create({
-  card: { backgroundColor: "#0A1F1D", borderRadius: 22, borderWidth: 1, borderColor: C.hi + "55", padding: 14, gap: 8, shadowColor: C.hi, shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 5 },
+  card: { backgroundColor: "#1A2338", borderRadius: 22, borderWidth: 1, borderColor: C.hi + "55", padding: 14, gap: 8, shadowColor: C.hi, shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 5 },
   tagRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }, tag: { color: C.mu, fontSize: 10.5, fontWeight: "800", letterSpacing: 0.6, textTransform: "uppercase" },
   row: { flexDirection: "row", alignItems: "center", gap: 12 }, img: { width: 62, height: 62, borderRadius: 14, backgroundColor: C.raise },
   t: { color: C.tx, fontWeight: "900", fontSize: 15 }, sub: { color: C.mu, fontSize: 12.5 },

@@ -49,7 +49,7 @@ service cloud.firestore {
         && (!('nickname' in request.resource.data) || request.resource.data.nickname.size() <= 30)
         && (!('pushTokens' in request.resource.data) || request.resource.data.pushTokens.size() <= 10);
       allow update: if signedIn() && request.auth.uid == id
-        && keysOnly(['state', 'balance', 'equity', 'floating', 'dayStartEquity', 'peakEquity', 'positions', 'history', 'lastHeartbeatAt', 'login', 'server']);
+        && keysOnly(['state', 'balance', 'equity', 'floating', 'dayStartEquity', 'peakEquity', 'positions', 'history', 'market', 'lastHeartbeatAt', 'login', 'server']);
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
     }
 

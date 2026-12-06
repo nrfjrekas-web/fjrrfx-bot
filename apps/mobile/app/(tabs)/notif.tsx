@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FlatList, Switch, Text, View, StyleSheet } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { doc, updateDoc } from "firebase/firestore";
@@ -13,9 +13,10 @@ import { C } from "../../src/theme";
 const KINDS = [["open", "Posisi dibuka"], ["close", "Posisi ditutup (profit/loss)"], ["daily", "Ringkasan P/L harian"], ["risk", "Batas rugi tercapai"], ["system", "Info sistem"]] as const;
 
 export default function Notif() {
-  const { acc, accounts, pushToken, enablePush, notifs, markSeen } = useAccount();
+  const { acc, accounts, pushToken, enablePush, notifs, markSeen } = useAccount(), [focused, setFocused] = useState(false);
   const [msg, setMsg] = useState(""), [ok, setOk] = useState("");
-  useFocusEffect(useCallback(() => { markSeen(); }, [markSeen]));
+  useFocusEffect(useCallback(() => { setFocused(true); markSeen(); return () => setFocused(false); }, [markSeen]));
+  useEffect(() => { if (focused) markSeen(); }, [focused, notifs.length, markSeen]);
   const toggle = (k: string, v: boolean) => acc && updateDoc(doc(db, "accounts", acc.id), { notif: { open: true, close: true, daily: true, risk: true, system: true, ...(acc.notif ?? {}), [k]: v } }).catch((e) => setMsg(errMsg(e)));
   const turnOn = () => { setMsg(""); setOk(""); enablePush().then(() => setOk("Notifikasi HP aktif di perangkat ini.")).catch((e) => setMsg(errMsg(e))); };
   const label = (id?: string) => { const a = accounts?.find((x) => x.id === id); return a ? accName(a) : ""; };

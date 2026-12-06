@@ -25,8 +25,8 @@ export function AccountSwitcher() {
   );
 }
 const s = StyleSheet.create({
-  chip: { flexDirection: "row", alignItems: "center", gap: 10, minWidth: 140, maxWidth: 210, backgroundColor: "#0A1F1DCC", borderRadius: 18, borderWidth: 1, borderColor: C.line, paddingVertical: 10, paddingHorizontal: 14 },
-  on: { borderColor: C.hi, backgroundColor: "#0F2E2C", shadowColor: C.hi, shadowOpacity: 0.7, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 10, minWidth: 140, maxWidth: 210, backgroundColor: "#1A2338CC", borderRadius: 18, borderWidth: 1, borderColor: C.line, paddingVertical: 10, paddingHorizontal: 14 },
+  on: { borderColor: C.hi, backgroundColor: "#222D47", shadowColor: C.hi, shadowOpacity: 0.7, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
   dot: { width: 11, height: 11, borderRadius: 6, shadowOpacity: 1, shadowRadius: 6, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
   n: { color: C.mu, fontWeight: "800", fontSize: 14 }, e: { color: C.mu, fontSize: 12, marginTop: 1, fontVariant: ["tabular-nums"] },
 });

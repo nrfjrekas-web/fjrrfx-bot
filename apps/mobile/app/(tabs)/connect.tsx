@@ -81,7 +81,7 @@ export default function Connect() {
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: C.bg }, h: { color: C.tx, fontSize: 22, fontWeight: "800" }, t: { color: C.tx, fontWeight: "700", fontSize: 16 }, mu: { color: C.mu, fontSize: 13, lineHeight: 19 },
   mono: { color: C.hi, fontSize: 12, fontFamily: "monospace" }, err: { backgroundColor: "#3a1416", borderRadius: 12, padding: 12 },
-  card: { backgroundColor: "#0A1F1DCC", borderRadius: 22, padding: 16, gap: 10, borderWidth: 1, borderColor: C.hi + "40" }, acc: { backgroundColor: "#0A1F1DCC", borderRadius: 22, padding: 14, gap: 8, borderWidth: 1, borderColor: C.hi + "40" },
+  card: { backgroundColor: "#1A2338CC", borderRadius: 22, padding: 16, gap: 10, borderWidth: 1, borderColor: C.hi + "40" }, acc: { backgroundColor: "#1A2338CC", borderRadius: 22, padding: 14, gap: 8, borderWidth: 1, borderColor: C.hi + "40" },
   in: { backgroundColor: C.bg, color: C.tx, borderRadius: 12, padding: 10, borderWidth: 1, borderColor: C.line }, row: { flexDirection: "row", gap: 8 },
   btn: { flex: 1, backgroundColor: C.p, borderRadius: 16, padding: 14, alignItems: "center" }, ghost: { backgroundColor: C.raise }, btnT: { color: C.ink, fontWeight: "800" },
   codeBox: { gap: 10, alignItems: "stretch" },

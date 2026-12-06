@@ -8,7 +8,7 @@ import { getPushToken } from "./push";
 type TS = { toMillis(): number };
 export type Pos = { t: string; y: string; k: string; v: number; o: number; pl: number };
 export type Hist = { t: string; y: string; k: string; v: number; c: number; pl: number; at: number };
-export type Acc = { id: string; state: string; balance: number; equity: number; floating: number; dayStartEquity: number; peakEquity: number; login: number; server: string; nickname?: string; positions: Pos[]; history?: Hist[]; pushTokens?: string[]; risk: { maxDailyLossPct: number; maxLot: number; maxPositions: number }; notif?: Record<string, boolean>; pairedAt?: TS; lastHeartbeatAt?: TS };
+export type Acc = { id: string; state: string; balance: number; equity: number; floating: number; dayStartEquity: number; peakEquity: number; login: number; server: string; nickname?: string; positions: Pos[]; history?: Hist[]; market?: { symbol: string; tf: string; price: number; rsi: number; ma50: number; ma200: number; macd: number; macdSignal: number; at: number }; pushTokens?: string[]; risk: { maxDailyLossPct: number; maxLot: number; maxPositions: number }; notif?: Record<string, boolean>; pairedAt?: TS; lastHeartbeatAt?: TS };
 export type Cmd = { id: string; accountId: string; type: string; status: string; errorCode: string | null; createdAt?: TS };
 export type Notif = { id: string; accountId?: string; title: string; body: string; createdAt?: TS };
 export const accName = (a: Acc) => a.nickname?.trim() || `Akun ${a.login}`;

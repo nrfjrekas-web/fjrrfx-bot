@@ -6,14 +6,14 @@
   "version": "1.1.0",
   "orientation": "portrait",
   "userInterfaceStyle": "dark",
-  "backgroundColor": "#04100F",
+  "backgroundColor": "#0A0F1E",
   "android": {
    "package": "id.fjrrfx.bot",
    "versionCode": 1,
    "permissions": [],
    "adaptiveIcon": {
     "foregroundImage": "./assets/adaptive-icon.png",
-    "backgroundColor": "#04100F"
+    "backgroundColor": "#0A0F1E"
    },
    "googleServicesFile": "./google-services.json"
   },
@@ -25,7 +25,7 @@
     {
      "image": "./assets/splash-icon.png",
      "imageWidth": 200,
-     "backgroundColor": "#04100F"
+     "backgroundColor": "#0A0F1E"
     }
    ],
    "expo-notifications"

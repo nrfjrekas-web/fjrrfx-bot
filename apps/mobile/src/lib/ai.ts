@@ -1,0 +1,100 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { doc, onSnapshot } from "firebase/firestore";
+import { auth, db } from "./firebase";
+import type { Acc } from "./accounts";
+
+// FjrrFX-BOT + AI — Google Gemini 2.5 Flash, dipanggil langsung dari aplikasi (gratis).
+// Kunci API disimpan di cloud: Firestore users/{uid}.geminiKey (hanya bisa dibaca akun itu sendiri dan
+// hanya bisa diisi lewat Firebase Console). Tidak ada di kode, GitHub, APK, maupun penyimpanan HP.
+const MODEL = "gemini-2.5-flash", STALE_MS = 15 * 60000;
+export type Arah = "BUY" | "SELL" | "WAIT";
+export type AiAnalysis = { arah: Arah; kepercayaan: number; analisa: string; entry: number; target: number; stop_loss: number; risiko: "Rendah" | "Sedang" | "Tinggi"; updatedAt: number };
+export type AiMsg = { id: string; role: "user" | "model"; text: string; createdAt: number };
+
+export function useGeminiKey() {
+  const [k, setK] = useState<string | null | undefined>();
+  useEffect(() => {
+    const uid = auth.currentUser?.uid; if (!uid) { setK(null); return; }
+    return onSnapshot(doc(db, "users", uid), (d) => { const v = d.data()?.geminiKey; setK(typeof v === "string" && v.trim() ? v.trim() : null); }, () => setK(null));
+  }, []);
+  return k;
+}
+
+const SYS_ANALISA = "Kamu adalah analis trading XAUUSD profesional untuk aplikasi FjrrFX-BOT. Analisa data ini dalam Bahasa Indonesia yang santai dan mudah dipahami pemula. Berikan: 1. Arah: BUY / SELL / WAIT, 2. Kepercayaan 0-100%, 3. Analisa 2 kalimat, 4. Entry, Target, Stop Loss, 5. Level Risiko: Rendah/Sedang/Tinggi. Jangan menjamin profit. Balas hanya JSON dengan kunci: arah, kepercayaan, analisa, entry, target, stop_loss, risiko.";
+const SYS_CHAT = "Kamu adalah Fjrr AI, asisten trading di aplikasi FjrrFX-BOT. Jawab dalam Bahasa Indonesia yang santai, ringkas, dan mudah dipahami pemula. Pakai data akun dan data pasar XAUUSD pada konteks. Jika pengguna menyebut angka modal sendiri, pakai angka itu, bukan equity akun. Untuk pertanyaan ukuran lot, tunjukkan hitungan singkat (risiko per trade sekitar 1-2% dari modal, jarak stop loss, nilai per poin) dan sebut asumsinya. Jangan menjamin profit dan jangan mengarang data yang tidak ada di konteks. Jika di luar topik trading, tolak dengan singkat.";
+const SCHEMA = { type: "OBJECT", properties: { arah: { type: "STRING", enum: ["BUY", "SELL", "WAIT"] }, kepercayaan: { type: "INTEGER" }, analisa: { type: "STRING" }, entry: { type: "NUMBER" }, target: { type: "NUMBER" }, stop_loss: { type: "NUMBER" }, risiko: { type: "STRING", enum: ["Rendah", "Sedang", "Tinggi"] } }, required: ["arah", "kepercayaan", "analisa", "entry", "target", "stop_loss", "risiko"] };
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+export const marketFresh = (a: Acc) => !!a.market && Date.now() / 1000 - (a.market.at ?? 0) < 600;
+
+function context(a: Acc) {
+  const m = a.market, f = marketFresh(a), pos = a.positions ?? [], lots = (k: string) => r2(pos.filter((p) => p.k === k).reduce((n, p) => n + (p.v || 0), 0));
+  return {
+    pair: m?.symbol ?? "XAUUSD", timeframe: m?.tf ?? "H1", harga_sekarang: f ? m!.price : null,
+    indikator: f ? { RSI_14: m!.rsi, MA_50: m!.ma50, MA_200: m!.ma200, MACD: m!.macd, MACD_signal: m!.macdSignal } : "belum ada data pasar dari EA",
+    posisi_terbuka: { BUY_lot: lots("BUY"), SELL_lot: lots("SELL"), jumlah: pos.length },
+    equity: a.equity, saldo: a.balance, floating: a.floating,
+    drawdown_persen: a.peakEquity ? r2(((a.peakEquity - a.equity) / a.peakEquity) * 100) : 0, rugi_hari_ini: r2(Math.max(0, a.dayStartEquity - a.equity)), batas_risiko_akun: a.risk,
+    lima_trade_terakhir: [...(a.history ?? [])].sort((x, y) => y.at - x.at).slice(0, 5).map((h) => ({ simbol: h.y, arah: h.k, lot: h.v, harga_tutup: h.c, profit: h.pl })),
+  };
+}
+
+async function gemini(key: string, body: object): Promise<string> {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) }).catch(() => null);
+  if (!r) throw new Error("Tidak ada koneksi internet.");
+  if (r.status === 400 || r.status === 403) throw new Error("Kunci Gemini di cloud tidak valid. Periksa field geminiKey di Firebase.");
+  if (r.status === 429) throw new Error("Kuota gratis Gemini sedang habis. Coba lagi beberapa menit lagi.");
+  if (!r.ok) throw new Error("AI sedang sibuk. Coba lagi sebentar.");
+  const j: any = await r.json().catch(() => ({}));
+  const t = (j.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("").trim();
+  if (!t) throw new Error("AI belum memberi jawaban. Coba lagi.");
+  return t;
+}
+
+// Analisa XAUUSD untuk kartu Dashboard. Disimpan di HP; diperbarui otomatis bila lebih dari 15 menit.
+export function useAiAnalysis(acc?: Acc | null) {
+  const key = useGeminiKey(), id = acc?.id, accRef = useRef(acc), busyRef = useRef(false), auto = useRef("");
+  accRef.current = acc;
+  const [data, setData] = useState<AiAnalysis | null | undefined>(), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  useEffect(() => { setData(undefined); setErr(""); if (id) AsyncStorage.getItem(`fjrrfx.ai.${id}`).then((v) => setData(v ? JSON.parse(v) : null)).catch(() => setData(null)); }, [id]);
+  const refresh = useCallback(async () => {
+    const a = accRef.current; if (!a || !key || busyRef.current) return;
+    if (!marketFresh(a)) return setErr("Data pasar belum diterima dari EA. Pastikan EA FjrrFX-BOT versi terbaru aktif di MT5.");
+    busyRef.current = true; setBusy(true); setErr("");
+    try {
+      const t = await gemini(key, { systemInstruction: { parts: [{ text: SYS_ANALISA }] }, contents: [{ role: "user", parts: [{ text: JSON.stringify(context(a)) }] }], generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.3, maxOutputTokens: 1024, thinkingConfig: { thinkingBudget: 512 } } });
+      let j: any; try { j = JSON.parse(t); } catch { throw new Error("Jawaban AI tidak terbaca. Coba lagi."); }
+      const out: AiAnalysis = { arah: ["BUY", "SELL", "WAIT"].includes(j.arah) ? j.arah : "WAIT", kepercayaan: Math.max(0, Math.min(100, Math.round(Number(j.kepercayaan) || 0))), analisa: String(j.analisa ?? "").slice(0, 700), entry: r2(Number(j.entry) || 0), target: r2(Number(j.target) || 0), stop_loss: r2(Number(j.stop_loss) || 0), risiko: ["Rendah", "Sedang", "Tinggi"].includes(j.risiko) ? j.risiko : "Sedang", updatedAt: Date.now() };
+      setData(out); AsyncStorage.setItem(`fjrrfx.ai.${a.id}`, JSON.stringify(out)).catch(() => {});
+    } catch (e: any) { setErr(e?.message ?? "AI gagal."); }
+    busyRef.current = false; setBusy(false);
+  }, [key]);
+  useEffect(() => {
+    if (!id || !key || data === undefined || auto.current === id) return;
+    auto.current = id;
+    if (data === null || Date.now() - data.updatedAt > STALE_MS) refresh();
+  }, [id, key, data, refresh]);
+  return { key, data, busy, err, refresh };
+}
+
+// Chat Fjrr AI. Riwayat tersimpan di HP (100 pesan terakhir).
+export function useAiChat(acc?: Acc | null) {
+  const key = useGeminiKey(), accRef = useRef(acc), msgsRef = useRef<AiMsg[]>([]), busyRef = useRef(false);
+  accRef.current = acc;
+  const [msgs, setMsgs] = useState<AiMsg[]>([]), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const put = (m: AiMsg[]) => { msgsRef.current = m; setMsgs(m); AsyncStorage.setItem("fjrrfx.chat", JSON.stringify(m.slice(-100))).catch(() => {}); };
+  useEffect(() => { AsyncStorage.getItem("fjrrfx.chat").then((v) => { if (v) { msgsRef.current = JSON.parse(v); setMsgs(msgsRef.current); } }).catch(() => {}); }, []);
+  const send = useCallback(async (text: string) => {
+    const a = accRef.current, q = text.trim().slice(0, 600); if (!a || !key || !q || busyRef.current) return;
+    busyRef.current = true; setBusy(true); setErr("");
+    const hist = msgsRef.current.slice(-10).map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
+    put([...msgsRef.current, { id: `${Date.now()}u`, role: "user", text: q, createdAt: Date.now() }]);
+    try {
+      const reply = await gemini(key, { systemInstruction: { parts: [{ text: `${SYS_CHAT}\n\nKONTEKS AKUN & PASAR (JSON):\n${JSON.stringify(context(a))}` }] }, contents: [...hist, { role: "user", parts: [{ text: q }] }], generationConfig: { temperature: 0.5, maxOutputTokens: 1024, thinkingConfig: { thinkingBudget: 0 } } });
+      put([...msgsRef.current, { id: `${Date.now()}m`, role: "model", text: reply.slice(0, 4000), createdAt: Date.now() }]);
+    } catch (e: any) { setErr(e?.message ?? "AI gagal."); }
+    busyRef.current = false; setBusy(false);
+  }, [key]);
+  return { key, msgs, busy, err, send };
+}

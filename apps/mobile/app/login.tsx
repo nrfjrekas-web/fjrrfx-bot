@@ -67,7 +67,7 @@ export default function Login() {
 const s = StyleSheet.create({
   brand: { color: C.tx, fontSize: 38, textAlign: "center", ...brand, textShadowColor: C.hi + "AA", textShadowRadius: 16 }, tag: { color: C.tx, opacity: 0.85, textAlign: "center", marginTop: 2 },
   seg: { flexDirection: "row", padding: 5, borderRadius: 20 }, segB: { flex: 1, paddingVertical: 12, borderRadius: 16, alignItems: "center" }, segOn: { backgroundColor: C.p, shadowColor: C.hi, shadowOpacity: 0.9, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 8 }, segT: { color: C.mu, fontWeight: "900", fontSize: 15 },
-  field: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#0A1F1DDD", borderRadius: 18, borderWidth: 1, borderColor: C.hi + "66", paddingHorizontal: 14 },
+  field: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#1A2338DD", borderRadius: 18, borderWidth: 1, borderColor: C.hi + "66", paddingHorizontal: 14 },
   in: { flex: 1, color: C.tx, paddingVertical: 15, fontSize: 15 }, link: { color: C.cyan, fontWeight: "700", textAlign: "right" },
   msg: { flexDirection: "row", gap: 8, alignItems: "center", backgroundColor: "#3a1416cc", borderRadius: 14, padding: 12, borderWidth: 1, borderColor: C.er + "66" },
   foot: { color: C.mu, fontSize: 11.5, textAlign: "center", lineHeight: 17 },
