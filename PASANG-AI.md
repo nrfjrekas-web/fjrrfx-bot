@@ -1,11 +1,17 @@
-# FjrrFX-BOT + AI — pasang (gratis, tanpa Blaze)
+# FjrrFX-BOT + AI — pasang (gratis, tanpa Blaze, tanpa ubah EA)
 
-AI memakai Google Gemini (model Flash terbaru; 2.5 Flash sudah deprecated) yang dipanggil dari aplikasi. Kunci API disimpan di cloud (Firestore), bukan di kode/GitHub/APK/HP.
+- **Data pasar** XAUUSD (harga, RSI 14, MA 50, MA 200, MACD, H1) diambil aplikasi dari **TradingView** (nilai indikator langsung dari TradingView, sama dengan chart-nya; cadangan Yahoo Finance), jadi **semua akun langsung dapat analisa** tanpa menambah apa pun di EA. (Jika EA lama yang sudah dipatch masih mengirim data pasar yang baru, data itu dipakai lebih dulu.)
+- **Kunci AI satu untuk semua pengguna.** Pengguna baru tidak perlu mengisi kunci.
 
-1. Buat kunci gratis di https://aistudio.google.com/apikey (tanpa kartu kredit).
-2. Simpan di cloud: Firebase Console > Firestore > koleksi `users` > dokumen dengan ID = UID akun Anda (UID juga tampil di aplikasi: Profil > AI Gemini) > tambah field `geminiKey` (string) berisi kunci. Rules sudah membuat field ini hanya terbaca oleh akun itu sendiri dan tidak bisa diubah dari aplikasi.
-3. Push ke GitHub. Workflow Deploy Firebase otomatis men-deploy rules baru (EA boleh kirim data pasar).
-4. **Kompilasi ulang EA** di MetaEditor (`FjrrFX-BOT.mq5` / `FjrrFX_Bridge.mq5`), pasang lagi di chart. Input baru `AiSymbol` (default `XAUUSD`): samakan dengan nama simbol di broker (mis. `XAUUSDm`). Logika trading tidak diubah.
-5. Opsional: GitHub secret `ADMIN_WA` (mis. 62812xxxxxxx) dan `PRIVACY_URL` (sudah dibaca workflow build/OTA).
+## Sekali saja (admin)
+1. Buat kunci gratis di https://aistudio.google.com/apikey.
+2. Firebase Console > Firestore > **Start collection** `appConfig` > Document ID `ai` > field `geminiKey` (string) = kunci. (Opsional: `geminiModel` (string) untuk memaksa model tertentu tanpa build ulang.)
+3. Push ke GitHub: workflow Deploy Firebase men-deploy rules (izin baca `appConfig` untuk pengguna yang login).
+4. Build APK baru (Actions > Build APK) dan pasang.
 
-Catatan: kuota gratis Gemini terbatas. Di tier gratis, Google dapat memakai isi permintaan untuk meningkatkan produknya; yang dikirim hanya data akun/pasar, bukan kredensial broker. Kunci sempat dimuat di memori app saat dipakai, jadi hanya login dengan akun Anda sendiri.
+Kunci pribadi (`users/{uid}.geminiKey`) tetap diutamakan jika ada.
+
+## Catatan penting
+- Semua pengguna yang login dapat membaca kunci bersama itu (aplikasi harus membacanya). Jangan buka pendaftaran ke orang yang tidak dipercaya, dan kuota gratis Gemini dipakai bersama.
+- TradingView tidak punya API publik resmi; aplikasi memakai endpoint scanner-nya yang tidak resmi (dan Yahoo sebagai cadangan), jadi bisa berubah/dibatasi, dan ketentuan layanannya melarang pemakaian otomatis berskala besar. Cocok untuk pemakaian pribadi/kecil. Jika gagal, aplikasi menampilkan "Data harga XAUUSD tidak bisa diambil".
+- Analisa AI bukan saran keuangan.

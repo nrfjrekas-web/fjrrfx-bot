@@ -79,6 +79,9 @@ service cloud.firestore {
     // Banner promosi/iklan: dibaca semua pengguna yang login, diubah hanya lewat Firebase Console.
     match /banners/{id} { allow read: if signedIn(); allow write: if false; }
 
+    // Kunci AI bersama (diisi admin lewat Firebase Console; tidak bisa ditulis dari aplikasi)
+    match /appConfig/{id} { allow read: if signedIn(); allow write: if false; }
+
     match /{document=**} { allow read, write: if false; }
   }
 }

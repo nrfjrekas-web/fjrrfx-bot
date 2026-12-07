@@ -21,7 +21,7 @@ export default function Profile() {
   const M: [Ic, string, () => void][] = [
     ["ribbon-outline", "Langganan Saya", () => Alert.alert("Langganan Saya", PLAN.active ? `Paket ${PLAN.name} aktif sampai ${PLAN.until}.` : "Belum ada paket aktif.")],
     ["notifications-outline", "Notifikasi", () => r.push("/(tabs)/notif")],
-    ["sparkles-outline", gk ? "AI Gemini · aktif (kunci di cloud)" : "AI Gemini · kunci belum diatur", () => Alert.alert("Kunci AI (Gemini)", gk ? "Kunci tersimpan di cloud dan terbaca. Untuk mengganti, ubah field geminiKey di Firebase Console." : `Kunci disimpan di cloud, bukan di HP.\n\nFirebase Console > Firestore > users > ${auth.currentUser?.uid ?? "<uid>"} > tambah field geminiKey (string) berisi kunci dari aistudio.google.com/apikey.`)],
+    ["sparkles-outline", gk ? "AI Gemini · aktif" : "AI Gemini · belum aktif", () => Alert.alert("AI Gemini", gk ? "AI aktif: analisa XAUUSD dan chat Fjrr AI siap dipakai." : "AI belum diaktifkan. Hubungi admin.")],
     ["key-outline", "Ganti Password", reset],
     ["language-outline", "Bahasa", () => Alert.alert("Bahasa", "Saat ini FjrrFX-BOT tersedia dalam Bahasa Indonesia. Bahasa lain menyusul.")],
     ["logo-whatsapp", "Hubungi Admin (WA)", () => wa(`Halo Admin FjrrFX-BOT, saya ${email}. Saya butuh bantuan.`)],

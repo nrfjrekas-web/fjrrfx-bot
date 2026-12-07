@@ -24,7 +24,7 @@ export default function Chat() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <FlatList ref={ref} data={msgs} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 14, gap: 10, flexGrow: 1 }} showsVerticalScrollIndicator={false}
           ListEmptyComponent={<View style={{ gap: 10, paddingTop: 10 }}>
-            <Text style={s.mu}>{key === null ? "Kunci AI belum diatur di cloud. Lihat caranya di Profil > AI Gemini." : acc ? "Tanya apa saja soal akun dan XAUUSD kamu. Contoh:" : "Hubungkan EA di tab Hubungkan dulu agar Fjrr AI bisa membaca data akun."}</Text>
+            <Text style={s.mu}>{key === null ? "AI belum diaktifkan. Hubungi admin." : acc ? "Tanya apa saja soal akun dan XAUUSD kamu. Contoh:" : "Hubungkan EA di tab Hubungkan dulu agar Fjrr AI bisa membaca data akun."}</Text>
             {!!acc && !!key && IDEAS.map((q) => <Pressable key={q} onPress={() => go(q)} style={s.idea} accessibilityRole="button"><Text style={{ color: C.tx, fontWeight: "700" }}>{q}</Text></Pressable>)}
           </View>}
           renderItem={({ item: m }) => (

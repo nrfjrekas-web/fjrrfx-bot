@@ -44,11 +44,11 @@ export function AiCard() {
           </View>
         </>
       ) : (
-        <Text style={s.body}>{key === null ? "Kunci AI belum diatur di cloud. Lihat caranya di Profil > AI Gemini." : data === undefined || busy ? "Memuat analisa…" : "Belum ada analisa. Ketuk ikon segarkan di kanan atas kartu."}</Text>
+        <Text style={s.body}>{key === null ? "AI belum diaktifkan. Hubungi admin." : data === undefined || busy ? "Memuat analisa…" : "Belum ada analisa. Ketuk ikon segarkan di kanan atas kartu."}</Text>
       )}
       {!!err && <Text style={{ color: C.er, fontSize: 12.5 }} accessibilityRole="alert">{err}</Text>}
       <Text style={s.fine}>Analisa AI bukan saran keuangan. Tetap gunakan manajemen risiko Anda.</Text>
-      <Pressable onPress={() => r.push(key === null ? "/(tabs)/profile" : "/(tabs)/chat")} style={s.cta} accessibilityRole="button"><Ionicons name="chatbubble-ellipses" size={17} color={C.ink} /><Text style={s.ctaT}>{key === null ? "Atur Kunci AI" : "Tanya AI"}</Text></Pressable>
+      <Pressable onPress={() => r.push("/(tabs)/chat")} style={s.cta} accessibilityRole="button"><Ionicons name="chatbubble-ellipses" size={17} color={C.ink} /><Text style={s.ctaT}>Tanya AI</Text></Pressable>
     </View>
   );
 }

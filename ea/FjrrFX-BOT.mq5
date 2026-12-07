@@ -587,26 +587,6 @@ string HistJson()
    }
    return "{\"arrayValue\":{" + (a == "" ? "" : "\"values\":[" + a + "]") + "}}";
 }
-//--- data pasar untuk FjrrFX-BOT AI (hanya BACA indikator; tidak menyentuh logika trading) ---
-input string AiSymbol = "XAUUSD";   // simbol untuk analisa AI; samakan dengan nama di broker (mis. XAUUSDm)
-int hRsi = INVALID_HANDLE, hMa50 = INVALID_HANDLE, hMa200 = INVALID_HANDLE, hMacd = INVALID_HANDLE;
-string MarketJson()
-{
-   if(AiSymbol == "" || !SymbolSelect(AiSymbol, true)) return "";
-   if(hRsi == INVALID_HANDLE)
-   {
-      hRsi = iRSI(AiSymbol, PERIOD_H1, 14, PRICE_CLOSE);
-      hMa50 = iMA(AiSymbol, PERIOD_H1, 50, 0, MODE_SMA, PRICE_CLOSE);
-      hMa200 = iMA(AiSymbol, PERIOD_H1, 200, 0, MODE_SMA, PRICE_CLOSE);
-      hMacd = iMACD(AiSymbol, PERIOD_H1, 12, 26, 9, PRICE_CLOSE);
-   }
-   double r[1], a[1], b[1], m[1], g[1];
-   if(CopyBuffer(hRsi, 0, 0, 1, r) != 1 || CopyBuffer(hMa50, 0, 0, 1, a) != 1 || CopyBuffer(hMa200, 0, 0, 1, b) != 1 ||
-      CopyBuffer(hMacd, 0, 0, 1, m) != 1 || CopyBuffer(hMacd, 1, 0, 1, g) != 1) return "";
-   double px = SymbolInfoDouble(AiSymbol, SYMBOL_BID); if(px <= 0) return "";
-   return "{\"mapValue\":{\"fields\":{\"symbol\":" + SV(AiSymbol) + ",\"tf\":" + SV("H1") + ",\"price\":" + DV(px, 5) + ",\"rsi\":" + DV(r[0], 2) +
-          ",\"ma50\":" + DV(a[0], 5) + ",\"ma200\":" + DV(b[0], 5) + ",\"macd\":" + DV(m[0], 5) + ",\"macdSignal\":" + DV(g[0], 5) + ",\"at\":" + IV((long)TimeGMT()) + "}}}";
-}
 void Sync()
 {
    if(!EnsureToken()) return;
@@ -634,7 +614,6 @@ void Sync()
               ",\"login\":" + IV(AccountInfoInteger(ACCOUNT_LOGIN)) + ",\"server\":" + SV(AccountInfoString(ACCOUNT_SERVER));
    string mask = "\"state\",\"balance\",\"equity\",\"floating\",\"dayStartEquity\",\"peakEquity\",\"positions\",\"login\",\"server\"";
    if(syncN++ % 3 == 0) { string h = HistJson(); if(h != "") { f += ",\"history\":" + h; mask += ",\"history\""; } }
-   { string mk = MarketJson(); if(mk != "") { f += ",\"market\":" + mk; mask += ",\"market\""; } }
    string w = "{\"update\":{\"name\":\"" + Nm("accounts/" + devId) + "\",\"fields\":{" + f + "}},\"updateMask\":{\"fieldPaths\":[" + mask + "]},\"updateTransforms\":[{\"fieldPath\":\"lastHeartbeatAt\",\"setToServerValue\":\"REQUEST_TIME\"}],\"currentDocument\":{\"exists\":true}}";
    c = Commit(w, out);
    if(c == 401) { tokExp = 0; return; }
